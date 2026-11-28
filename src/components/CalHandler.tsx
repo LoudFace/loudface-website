@@ -2,10 +2,15 @@
 
 import { useEffect } from "react";
 import EmbedSnippet from "@calcom/embed-snippet";
-import { ensurePostHog } from "@/lib/posthog-client";
+import {
+  buildIntroCallConfig,
+  captureLandingAttribution,
+  fetchClientIp,
+  getCachedClientIp,
+  identifyCalBooking,
+  INTRO_CALL_LINK,
+} from "@/lib/cal-attribution";
 import { readReferralTag } from "@/lib/referral-tag";
-
-const CAL_METADATA_VALUE_LIMIT = 500;
 
 // Loads Cal.com once per page. EmbedSnippet is Cal's official snippet: it defines the
 // window.Cal stub, which queues every command, and injects embed.js on its first call.
@@ -20,21 +25,11 @@ function startCal() {
 // The first interaction warms Cal up, so the modal opens fast. It waits for the page's
 // load event, so embed.js never competes with the page's own first load.
 function warmUpCal() {
+  void fetchClientIp();
   if (document.readyState === "complete") startCal();
   else window.addEventListener("load", startCal, { once: true });
 }
 const WARM_UP_EVENTS = ["scroll", "touchstart", "mousemove", "keydown"] as const;
-
-function readCookie(name: string): string | undefined {
-  const prefix = `${name}=`;
-  const cookie = document.cookie
-    .split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(prefix));
-  const value = cookie?.slice(prefix.length);
-
-  return value ? value.slice(0, CAL_METADATA_VALUE_LIMIT) : undefined;
-}
 
 /**
  * CalHandler Component
@@ -56,6 +51,8 @@ function readCookie(name: string): string | undefined {
  */
 export function CalHandler() {
   useEffect(() => {
+    captureLandingAttribution();
+
     const handleClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
 
@@ -73,27 +70,16 @@ export function CalHandler() {
         e.stopPropagation();
         startCal();
 
-        const fbp = readCookie("_fbp");
-        const fbclid = new URLSearchParams(window.location.search).get("fbclid");
-        const fbc =
-          readCookie("_fbc") ??
-          (fbclid
-            ? `fb.1.${Date.now()}.${fbclid}`.slice(0, CAL_METADATA_VALUE_LIMIT)
-            : undefined);
         const tag = readReferralTag();
+        const currentPath = window.location.pathname || "/";
 
         window.Cal("modal", {
-          calLink: "arnelbukva/loudface-intro-call",
-          config: {
-            layout: "month_view",
-            utm_source: "website",
-            utm_medium: "embed",
-            utm_campaign: "intro_call",
-            utm_content: window.location.pathname,
-            ...(fbp ? { "metadata[fbp]": fbp } : {}),
-            ...(fbc ? { "metadata[fbc]": fbc } : {}),
-            ...(tag ? { "metadata[lf_tag]": tag } : {}),
-          },
+          calLink: INTRO_CALL_LINK,
+          config: buildIntroCallConfig(
+            currentPath,
+            getCachedClientIp(),
+            tag ? { "metadata[lf_tag]": tag } : undefined,
+          ),
         });
       }
     };
@@ -121,25 +107,7 @@ export function CalHandler() {
       // ever exposes attendees on V2 or retires the old event.
       window.Cal("on", {
         action: "bookingSuccessful",
-        callback: (e: unknown) => {
-          try {
-            const detail = (e as { detail?: { data?: unknown } })?.detail?.data as
-              | { booking?: { attendees?: Array<{ email?: string; name?: string }> } }
-              | undefined;
-            const attendee = detail?.booking?.attendees?.[0];
-            const email = attendee?.email?.toLowerCase().trim();
-            if (!email) return;
-
-            void ensurePostHog().then((posthog) => {
-              posthog?.identify(email, {
-                email,
-                name: attendee?.name,
-              });
-            });
-          } catch (err) {
-            console.warn("[CalHandler] bookingSuccessful handler error", err);
-          }
-        },
+        callback: identifyCalBooking,
       });
     };
 

@@ -16,13 +16,15 @@ import {
   storeConsent,
 } from '@/lib/consent';
 import { onFirstInteractionOrIdle } from '@/lib/first-interaction';
+import { createMetaPageViewTracker } from '@/lib/meta-pageview';
 
 const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID;
 /** Ties the mobile expand toggle to the detail copy it reveals. */
 const CONSENT_DETAIL_ID = 'lf-consent-detail';
 
-// Module-level so a remount (route change) can't double-inject.
+// Module-level so a remount (route change) can't double-inject or double-fire initial PageView.
 let trackersLoaded = false;
+const metaPageViewTracker = createMetaPageViewTracker();
 
 type MetaPixel = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
@@ -75,6 +77,7 @@ function loadTrackers() {
 
     w.fbq('init', META_PIXEL_ID);
     w.fbq('track', 'PageView');
+    metaPageViewTracker.markInitial(window.location.pathname);
   }
 }
 
@@ -157,6 +160,17 @@ export function ConsentManager({ requiresConsent, v11Content }: ConsentManagerPr
       window.removeEventListener('storage', onStorage);
     };
   }, []);
+
+  // Track client-side App Router navigations after the Pixel has loaded.
+  useEffect(() => {
+    if (!META_PIXEL_ID) return;
+    const w = window as typeof window & { fbq?: MetaPixel };
+    metaPageViewTracker.trackNavigation(pathname, {
+      loaded: trackersLoaded,
+      allowed: isTrackingAllowed(),
+      fbq: w.fbq,
+    });
+  }, [pathname]);
 
   const accept = useCallback(() => storeConsent('granted'), []);
   const decline = useCallback(() => storeConsent('denied'), []);

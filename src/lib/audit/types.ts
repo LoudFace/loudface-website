@@ -5,6 +5,8 @@ export interface AuditInput {
   email: string;
   /** Extracted server-side from URL metadata (JSON-LD → og:site_name → title → domain). */
   companyName: string;
+  /** Prospect name submitted on the /ai-audit landing form (private; never returned on public GET /api/audit/[id]). */
+  contactName?: string;
   /** Source of the extracted brand name, for diagnostics. */
   brandSource?: 'json-ld' | 'og-site-name' | 'title' | 'domain-fallback';
   /** Deprecated — no longer user-provided; may exist on legacy records. */

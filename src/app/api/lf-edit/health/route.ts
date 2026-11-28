@@ -6,7 +6,7 @@
  * and names only. No token, no key and no secret is ever in the response, and a
  * signed-in editor is required, so this is not a way to fingerprint the site.
  */
-import { currentEditor, owners } from '@/lib/inline-edit/session';
+import { clearEditorSession, currentActiveMember, owners } from '@/lib/inline-edit/session';
 import { isOwner } from '@/lib/inline-edit/editors-list';
 import { editorOffResponse, inlineEditingEnabled } from '@/lib/inline-edit/guard';
 import { mode } from '@/lib/inline-edit/content-store';
@@ -18,8 +18,11 @@ export async function GET() {
   const off = editorOffResponse();
   if (off) return off;
 
-  const editor = await currentEditor();
-  if (!editor) return Response.json({ error: 'Sign in first' }, { status: 401 });
+  const editor = await currentActiveMember();
+  if (!editor) {
+    await clearEditorSession();
+    return Response.json({ error: 'Sign in first' }, { status: 401 });
+  }
 
   const repo = repoFromEnv();
   // Which copy of the editor list answered matters: 'bundled' means the branch

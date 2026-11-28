@@ -6,7 +6,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSeoTitle, truncateSeoTitle, truncateSeoDescription } from '../seo-utils';
+import { fitSeoTitle, rewriteLegacyUrls, truncateSeoTitle, truncateSeoDescription } from '../seo-utils';
 
 describe('truncateSeoTitle', () => {
   it('strips trailing & when truncation lands on an ampersand', () => {
@@ -143,5 +143,28 @@ describe('fitSeoTitle', () => {
 
   it('strips an editor-added brand suffix before fitting', () => {
     assert.equal(fitSeoTitle('Pricing | LoudFace').title, 'Pricing');
+  });
+});
+
+describe('rewriteLegacyUrls', () => {
+  it('preserves canonical /services links without hijacking them to /services/webflow', () => {
+    const html =
+      '<p>See <a href="/services">our services</a> or <a href="https://www.loudface.co/services">hub</a>.</p>';
+    assert.equal(rewriteLegacyUrls(html), html);
+  });
+
+  it('rewrites /blog/the-future-of-webflow directly to the final AEO guide without a redirect chain', () => {
+    const input = '<a href="/blog/the-future-of-webflow">Future of Webflow</a>';
+    assert.equal(
+      rewriteLegacyUrls(input),
+      '<a href="/blog/answer-engine-optimization-guide-2026">Future of Webflow</a>',
+    );
+  });
+
+  it('still rewrites genuinely retired legacy paths', () => {
+    assert.equal(
+      rewriteLegacyUrls('<a href="/about-us">About</a> <a href="/why-webflow">Why</a>'),
+      '<a href="/about">About</a> <a href="/services/webflow">Why</a>',
+    );
   });
 });

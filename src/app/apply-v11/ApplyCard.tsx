@@ -7,6 +7,15 @@ import type { ApplyContent } from '@/lib/content-utils';
 import { strip } from '@/lib/inline-edit/mark';
 import { isTrackingAllowed } from '@/lib/consent';
 import { ensurePostHog } from '@/lib/posthog-client';
+import {
+  buildCalBookingConfig,
+  CAL_BOOKING_LAYOUT,
+  extractUtmsFromSearch,
+  identifyCalBooking,
+  identifyPostHogAttendee,
+  readSessionAttribution,
+  resolveFbc,
+} from '@/lib/cal-attribution';
 import { readReferralTag } from '@/lib/referral-tag';
 import {
   REVENUE_BANDS,
@@ -43,13 +52,6 @@ const AUTOCOMPLETE: Record<FieldKey, { type: string; autoComplete: string; input
   name: { type: 'text', autoComplete: 'name', inputMode: 'text' },
   email: { type: 'email', autoComplete: 'email', inputMode: 'email' },
 };
-const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
-
-function readCookie(name: string): string | undefined {
-  const part = document.cookie.split(';').map((p) => p.trim()).find((p) => p.startsWith(`${name}=`));
-  const value = part?.slice(name.length + 1);
-  return value ? value.slice(0, 500) : undefined;
-}
 
 /** Each campaign's page keeps its own visit, so a visitor who opens two of them never sees the other's answers. */
 const storeKey = (vertical: ApplyVertical) => (vertical === 'info' ? STORE : `${STORE}_${vertical}`);
@@ -102,8 +104,7 @@ export function ApplyCard({ c, avatar, engines, onStep, vertical = 'info', caseH
   // Restore a visit in progress; keep the first page view's UTM tags for the booking.
   useEffect(() => {
     const saved = load(storeKey(vertical));
-    const params = new URLSearchParams(window.location.search);
-    const fresh = Object.fromEntries(UTM_KEYS.map((k) => [k, params.get(k)?.slice(0, 100) ?? '']).filter(([, v]) => v));
+    const fresh = extractUtmsFromSearch(window.location.search);
     if (saved) {
       setAnswers(saved.answers ?? {});
       // A visit saved before the phone step was dropped can sit on a step that no longer exists.
@@ -165,8 +166,11 @@ export function ApplyCard({ c, avatar, engines, onStep, vertical = 'info', caseH
     setError(null);
     const id = eventId ?? `apply_${crypto.randomUUID()}`;
     setEventId(id);
-    const fbclid = new URLSearchParams(window.location.search).get('fbclid');
-    const fbc = readCookie('_fbc') ?? (fbclid ? `fb.1.${Date.now()}.${fbclid}` : undefined);
+    const fbc = resolveFbc({
+      search: window.location.search,
+      cookieString: document.cookie,
+      storedFbc: readSessionAttribution().fbc,
+    });
     try {
       const res = await fetch('/api/apply', {
         method: 'POST',
@@ -176,6 +180,9 @@ export function ApplyCard({ c, avatar, engines, onStep, vertical = 'info', caseH
       const body = (await res.json()) as { ok?: boolean; ip?: string };
       if (!res.ok || !body.ok) throw new Error('apply failed');
       if (typeof body.ip === 'string') setClientIp(body.ip);
+      // Stitch the browser's anonymous lf_did session to the applicant's email before the Cal step so
+      // landing/apply pageviews merge into the webhook's email-keyed call_booked person in PostHog.
+      identifyPostHogAttendee(all.email, all.name);
       // The Pixel's Lead carries the server's event id, so Meta keeps one of the two. Only with consent.
       const w = window as typeof window & { fbq?: (...args: unknown[]) => void };
       if (isTrackingAllowed() && typeof w.fbq === 'function') w.fbq('track', 'Lead', {}, { eventID: id });
@@ -365,30 +372,35 @@ export function ApplyCard({ c, avatar, engines, onStep, vertical = 'info', caseH
 function CalBooker({ answers, band, utm, vertical, clientIp, onBooked }: { answers: Answers; band: string; utm: Record<string, string>; vertical: ApplyVertical; clientIp?: string; onBooked: () => void }) {
   const booked = useRef(onBooked);
   booked.current = onBooked;
+  const answersRef = useRef(answers);
+  answersRef.current = answers;
   const [config] = useState<Record<string, string>>(() => {
-    const fbclid = new URLSearchParams(window.location.search).get('fbclid');
-    const fbp = readCookie('_fbp');
-    const fbc = readCookie('_fbc') ?? (fbclid ? `fb.1.${Date.now()}.${fbclid}` : undefined);
+    const stored = readSessionAttribution();
     const tag = readReferralTag();
-    return {
-      layout: 'month_view',
-      theme: 'light',
-      name: answers.name ?? '',
-      email: answers.email ?? '',
-      website: answers.website ?? '',
-      monthly_revenue: band,
-      utm_source: utm.utm_source || 'website',
-      utm_medium: utm.utm_medium || 'apply',
-      utm_campaign: utm.utm_campaign || (vertical === 'info' ? 'apply' : `apply-${vertical}`),
-      utm_content: utm.utm_content || applyPath(vertical),
-      ...(fbp ? { 'metadata[fbp]': fbp } : {}),
-      ...(fbc ? { 'metadata[fbc]': fbc } : {}),
-      ...(tag ? { 'metadata[lf_tag]': tag } : {}),
+    return buildCalBookingConfig({
+      defaults: {
+        utm_source: 'website',
+        utm_medium: 'apply',
+        utm_campaign: vertical === 'info' ? 'apply' : `apply-${vertical}`,
+        utm_content: applyPath(vertical),
+      },
+      search: window.location.search,
+      cookieString: document.cookie,
+      storedUtm: Object.keys(utm).length > 0 ? utm : stored.utm,
+      storedFbc: stored.fbc,
       // Meta requires the browser on website events and matches better with the IP; src names the page booked from.
-      'metadata[ua]': window.navigator.userAgent.slice(0, 300),
-      'metadata[src]': `${window.location.origin}${window.location.pathname}`.slice(0, 200),
-      ...(clientIp ? { 'metadata[ip]': clientIp } : {}),
-    };
+      userAgent: window.navigator.userAgent,
+      sourceUrl: `${window.location.origin}${window.location.pathname}`,
+      clientIp,
+      extra: {
+        theme: 'light',
+        name: answers.name ?? '',
+        email: answers.email ?? '',
+        website: answers.website ?? '',
+        monthly_revenue: band,
+        ...(tag ? { 'metadata[lf_tag]': tag } : {}),
+      },
+    });
   });
   useEffect(() => {
     let off = false;
@@ -398,15 +410,23 @@ function CalBooker({ answers, band, utm, vertical, clientIp, onBooked }: { answe
       if (off) return;
       cal('ui', {
         hideEventTypeDetails: true,
-        layout: 'month_view',
+        layout: CAL_BOOKING_LAYOUT,
         theme: 'light',
         cssVarsPerTheme: {
           light: { 'cal-brand': '#4f46e5', 'cal-border-booker': 'transparent', 'cal-border-booker-width': '0px' },
           dark: { 'cal-brand': '#4f46e5', 'cal-border-booker': 'transparent', 'cal-border-booker-width': '0px' },
         },
       });
+      // Catch any email edit made inside the Cal form (or a session reloaded directly onto step 'cal').
+      cal('on', { action: 'bookingSuccessful', callback: identifyCalBooking });
       // A booking goes to /apply/booked with nothing about the visitor in the address.
-      cal('on', { action: 'bookingSuccessfulV2', callback: () => booked.current() });
+      cal('on', {
+        action: 'bookingSuccessfulV2',
+        callback: () => {
+          identifyPostHogAttendee(answersRef.current.email, answersRef.current.name);
+          booked.current();
+        },
+      });
     })();
     return () => { off = true; };
   }, []);

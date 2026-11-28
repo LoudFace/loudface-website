@@ -3,6 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
+import {
+  buildIntroCallConfig,
+  CAL_BOOKING_LAYOUT,
+  fetchClientIp,
+  identifyCalBooking,
+  INTRO_CALL_LINK,
+} from '@/lib/cal-attribution';
 import { readReferralTag } from '@/lib/referral-tag';
 
 /**
@@ -11,75 +18,94 @@ import { readReferralTag } from '@/lib/referral-tag';
  *
  * It mounts only when the closing section comes within 800px of the viewport: the booker pulls about 700 KB of
  * Cal.com documents, fonts and scripts, and every page with a closing stage would otherwise pay that on first load
- * (2026-09-26, found by Lighthouse before the v11 launch). utm_content carries the page the booking came from, and
- * metadata[lf_tag] the tag of the link that first brought the visitor (lib/referral-tag.ts).
+ * (2026-09-26, found by Lighthouse before the v11 launch). Preserves incoming UTMs and Meta attribution
+ * (fbp, fbc, ua, src, ip) so Meta-ad visitors who book on the main site still receive approval cards and Schedule
+ * CAPI events, and stitches the anonymous PostHog session to the attendee's email on bookingSuccessful.
  */
 const Cal = dynamic(() => import('@calcom/embed-react').then((m) => m.default || m), { ssr: false });
 
 const NAMESPACE = 'home-v11-closing';
-const CAL_LINK = 'arnelbukva/loudface-intro-call';
 
 export function CalEmbed() {
   const ref = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(false);
-  const [tag, setTag] = useState<string>();
+  const [config, setConfig] = useState<Record<string, string> | null>(null);
   const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    let cancelled = false;
+
+    const activate = () => {
+      const tag = readReferralTag();
+      void fetchClientIp().then((clientIp) => {
+        if (cancelled) return;
+        const currentPath = pathnameRef.current || window.location.pathname || '/';
+        setConfig(
+          buildIntroCallConfig(currentPath, clientIp, {
+            theme: 'light',
+            ...(tag ? { 'metadata[lf_tag]': tag } : {}),
+          }),
+        );
+      });
+    };
+
     if (typeof IntersectionObserver === 'undefined') {
-      setTag(readReferralTag());
-      setNear(true);
-      return;
+      activate();
+      return () => {
+        cancelled = true;
+      };
     }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          setTag(readReferralTag());
-          setNear(true);
+          activate();
           io.disconnect();
         }
       },
       { rootMargin: '800px 0px' },
     );
     io.observe(el);
-    return () => io.disconnect();
+    return () => {
+      cancelled = true;
+      io.disconnect();
+    };
   }, []);
 
   useEffect(() => {
-    if (!near) return;
+    if (!config) return;
+    let off = false;
     (async () => {
       const { getCalApi } = await import('@calcom/embed-react');
       const cal = await getCalApi({ namespace: NAMESPACE });
+      if (off) return;
       cal('ui', {
         hideEventTypeDetails: true,
-        layout: 'month_view',
+        layout: CAL_BOOKING_LAYOUT,
         theme: 'light',
         cssVarsPerTheme: {
           light: { 'cal-brand': '#4f46e5', 'cal-border-booker': 'transparent', 'cal-border-booker-width': '0px' },
           dark: { 'cal-brand': '#4f46e5', 'cal-border-booker': 'transparent', 'cal-border-booker-width': '0px' },
         },
       });
+      // Stitch anonymous lf_did session to attendee email (Cal namespaces are isolated from root window.Cal).
+      cal('on', { action: 'bookingSuccessful', callback: identifyCalBooking });
     })();
-  }, [near]);
+    return () => {
+      off = true;
+    };
+  }, [config]);
 
   return (
     <div ref={ref} style={{ width: '100%', height: '100%' }}>
-      {near && (
+      {config && (
         <Cal
           namespace={NAMESPACE}
-          calLink={CAL_LINK}
+          calLink={INTRO_CALL_LINK}
           style={{ width: '100%', height: '100%', overflow: 'auto' }}
-          config={{
-            layout: 'month_view',
-            theme: 'light',
-            utm_source: 'website',
-            utm_medium: 'embed',
-            utm_campaign: 'intro_call',
-            utm_content: pathname || '/',
-            ...(tag ? { 'metadata[lf_tag]': tag } : {}),
-          }}
+          config={config}
         />
       )}
     </div>

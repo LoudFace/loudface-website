@@ -8,6 +8,7 @@
 import nextConfig from '../../next.config';
 import { client } from './sanity.client';
 import { BLOG_NOT_MOVED_TO_RESEARCH } from './blog-exclusion';
+import { mergeSeoPagesForLlms } from './code-owned-seo-pages';
 import { parseChartSpecText } from './research-spec';
 import type { ChartSpec } from '../app/research-v11/contract';
 
@@ -307,11 +308,10 @@ export async function fetchLlmsData(includeContent = false): Promise<LlmsData> {
       description: truncateAtSentence(paper.headlineFinding || paper.excerpt || '') || `${paper.name}.`,
       ...(includeContent ? { content: researchMarkdownBody(paper) } : {}),
     })), redirects),
-    seoPages: withoutRedirects((seoPages || []).map(sp => ({
-      title: sp.name,
-      url: `${SITE_URL}/seo-for/${sp.slug}`,
-      description: truncateAtSentence(sp.heroDescription) || sp.name,
-    })), redirects),
+    seoPages: withoutRedirects(
+      mergeSeoPagesForLlms(seoPages || [], truncateAtSentence),
+      redirects,
+    ),
   };
 }
 
@@ -321,12 +321,8 @@ function renderPageList(pages: LlmsPage[]): string {
   return pages.map(p => `- [${p.title}](${p.url}): ${p.description}`).join('\n');
 }
 
-/**
- * Generate llms.txt content — table of contents for AI models.
- */
-export async function generateLlmsTxt(): Promise<string> {
-  const data = await fetchLlmsData(false);
-
+/** Pure renderer for /llms.txt (separated so tests can verify formatting without Sanity). */
+export function renderLlmsTxt(data: LlmsData): string {
   const sections: string[] = [
     `# LoudFace`,
     '',
@@ -371,11 +367,14 @@ export async function generateLlmsTxt(): Promise<string> {
 }
 
 /**
- * Generate llms-full.txt — full site content for AI models.
+ * Generate llms.txt content — table of contents for AI models.
  */
-export async function generateLlmsFullTxt(): Promise<string> {
-  const data = await fetchLlmsData(true);
+export async function generateLlmsTxt(): Promise<string> {
+  return renderLlmsTxt(await fetchLlmsData(false));
+}
 
+/** Pure renderer for /llms-full.txt (separated so tests can verify formatting without Sanity). */
+export function renderLlmsFullTxt(data: LlmsData): string {
   const sections: string[] = [
     `# LoudFace`,
     '',
@@ -395,6 +394,9 @@ export async function generateLlmsFullTxt(): Promise<string> {
     '',
     renderPageList(data.services),
     '',
+    ...(data.seoPages.length > 0
+      ? [`## Industry Pages`, '', renderPageList(data.seoPages), '']
+      : []),
     `## Case Studies`,
     '',
     renderPageList(data.caseStudies),
@@ -430,6 +432,13 @@ export async function generateLlmsFullTxt(): Promise<string> {
   }
 
   return sections.join('\n');
+}
+
+/**
+ * Generate llms-full.txt — full site content for AI models.
+ */
+export async function generateLlmsFullTxt(): Promise<string> {
+  return renderLlmsFullTxt(await fetchLlmsData(true));
 }
 
 /**

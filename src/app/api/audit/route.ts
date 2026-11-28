@@ -1,61 +1,23 @@
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { nanoid } from 'nanoid';
-import { setAuditRecord, getRedis } from '@/lib/audit/pipeline';
-import { runAudit } from '@/lib/audit/pipeline';
+import { setAuditRecord, getRedis, runAudit } from '@/lib/audit/pipeline';
+import { checkAuditRateLimit } from '@/lib/audit/rate-limit';
 import { extractBrandFromUrl, normalizeBrandName } from '@/lib/audit/extract-brand';
 import type { AuditRecord } from '@/lib/audit/types';
+import { extractClientIp } from '@/lib/client-ip';
+
+/** Match pipeline.ts's ~230s soft deadline so after() has room to finish scoring and persist. */
+export const maxDuration = 300;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const URL_RE = /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/.*)?$/i;
-
-// Rate limits
-const PER_IP_LIMIT = 3;       // audits per IP per window
-const PER_IP_WINDOW = 86400;  // 24 hours in seconds
-const GLOBAL_LIMIT = 50;      // audits per global window
-const GLOBAL_WINDOW = 3600;   // 1 hour in seconds
-
-/**
- * Check rate limits against Redis. Returns null if OK, or an error message string.
- */
-async function checkRateLimit(ip: string): Promise<string | null> {
-  try {
-    const redis = await getRedis();
-
-    // Per-IP rate limit
-    const ipKey = `ratelimit:audit:ip:${ip}`;
-    const ipCount = await redis.incr(ipKey);
-    if (ipCount === 1) {
-      await redis.expire(ipKey, PER_IP_WINDOW);
-    }
-    if (ipCount > PER_IP_LIMIT) {
-      return `Rate limit exceeded. Maximum ${PER_IP_LIMIT} audits per 24 hours. Try again later.`;
-    }
-
-    // Global rate limit (safety cap for DataForSEO spend)
-    const globalKey = 'ratelimit:audit:global';
-    const globalCount = await redis.incr(globalKey);
-    if (globalCount === 1) {
-      await redis.expire(globalKey, GLOBAL_WINDOW);
-    }
-    if (globalCount > GLOBAL_LIMIT) {
-      return 'Service is temporarily busy. Please try again in a few minutes.';
-    }
-
-    return null;
-  } catch (err) {
-    // Redis is the only thing standing between us and uncapped paid-pipeline
-    // spend, so an outage must fail CLOSED for the cost-relevant path — never
-    // silently allow unlimited runs while we can't count them.
-    console.error('[RateLimit] Redis error, failing closed:', err);
-    return 'Service temporarily unavailable. Please try again shortly.';
-  }
-}
+const MAX_CONTACT_NAME_LENGTH = 120;
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { url, email } = body;
+    const { url, email, contactName } = body;
 
     // ─── Validation ───────────────────────────────────────────────
     if (!url || !email) {
@@ -87,17 +49,9 @@ export async function POST(request: Request) {
     }
 
     // ─── Rate Limiting ──────────────────────────────────────────
-    // Prefer Vercel's own non-spoofable client-IP header. `x-forwarded-for` is
-    // attacker-controlled at the FRONT of the chain (Vercel appends the real
-    // client IP at the end), so reading the first entry lets anyone bypass
-    // the per-IP cap by sending a fake header.
-    const vercelForwarded = request.headers.get('x-vercel-forwarded-for');
-    const realIp = request.headers.get('x-real-ip');
-    const forwarded = request.headers.get('x-forwarded-for');
-    const forwardedLast = forwarded?.split(',').pop()?.trim();
-    const ip = vercelForwarded?.split(',')[0]?.trim() || realIp?.trim() || forwardedLast || 'unknown';
+    const ip = extractClientIp(request.headers) ?? 'unknown';
 
-    const rateLimitError = await checkRateLimit(ip);
+    const rateLimitError = await checkAuditRateLimit(ip, getRedis);
     if (rateLimitError) {
       return NextResponse.json(
         { error: rateLimitError },
@@ -111,6 +65,10 @@ export async function POST(request: Request) {
       normalizedUrl = `https://${normalizedUrl}`;
     }
     const normalizedEmail = email.trim().toLowerCase();
+    const normalizedContactName =
+      typeof contactName === 'string'
+        ? contactName.trim().slice(0, MAX_CONTACT_NAME_LENGTH) || undefined
+        : undefined;
 
     // ─── Idempotency (double-submit / retry guard) ─────────────────
     // A fresh nanoid + full paid pipeline runs on every POST, so a network
@@ -165,6 +123,7 @@ export async function POST(request: Request) {
         url: normalizedUrl,
         email: normalizedEmail,
         companyName: extracted.name,
+        ...(normalizedContactName ? { contactName: normalizedContactName } : {}),
         brandSource: extracted.source,
       },
       status: 'processing',

@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { IP_PATTERN } from './client-ip';
 
 /**
  * Booked calls reach Meta only after a person approves them in Slack (2026-10-31, from Hayes Media's flow).
@@ -36,8 +37,7 @@ export type PreparedSchedule = {
   src?: string;
 };
 
-/** Only an address that looks like an IP, and only a page on our own site, ride to Meta. */
-const IP_PATTERN = /^[0-9a-fA-F:.]{3,45}$/;
+/** Only a page on our own site rides to Meta (IP validation uses shared IP_PATTERN). */
 const SOURCE_PATTERN = /^https:\/\/(www\.)?loudface\.co\//;
 
 function sha256(value: string | undefined): string | undefined {

@@ -9,7 +9,7 @@
  */
 import { cookies, draftMode } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { currentEditor } from '@/lib/inline-edit/session';
+import { clearEditorSession, currentActiveMember } from '@/lib/inline-edit/session';
 import { PAUSED_COOKIE, editorOffResponse, safeNext } from '@/lib/inline-edit/guard';
 
 export async function GET(request: Request) {
@@ -17,7 +17,10 @@ export async function GET(request: Request) {
   if (off) return off;
 
   const next = safeNext(new URL(request.url).searchParams.get('next'));
-  if (!(await currentEditor())) redirect('/edit');
+  if (!(await currentActiveMember())) {
+    await clearEditorSession();
+    redirect('/edit');
+  }
 
   // Back in the editor, so the "Edit this page" chip has nothing left to offer.
   (await cookies()).delete(PAUSED_COOKIE);

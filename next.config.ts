@@ -98,7 +98,7 @@ const nextConfig: NextConfig = {
       },
       {
         source:
-          '/:path((?!(?:api|_next|studio|p|fb|feedback|dev-preview|edit|thank-you|apply|preview|figures|mcp|a2a)(?:/|$))[^.]+)',
+          '/:path((?!(?:api|_next|studio|p|a|fb|feedback|dev-preview|edit|thank-you|apply|preview|figures|mcp|a2a)(?:/|$))[^.]+)',
         headers: [
           {
             key: 'Link',
@@ -196,6 +196,11 @@ const nextConfig: NextConfig = {
       // fetches it hits the access gate and finds nothing to index.
       {
         source: '/p/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
+      },
+      // Gated prospect audits (/a/<token>) carry the same noindex protection as /p/<token>.
+      {
+        source: '/a/:path*',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
       },
       // ─── Long-lived cache for static assets served from public/ ──────

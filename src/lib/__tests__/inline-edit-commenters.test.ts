@@ -147,3 +147,15 @@ test('every route that changes the site asks for an editor, not just a session',
     assert.doesNotMatch(source, /currentEditor\(\)/, `${route} must not accept any session`);
   }
 });
+
+test('resume and health enforce live membership checks and tear down revoked sessions', () => {
+  const root = path.join(process.cwd(), 'src', 'app', 'api', 'lf-edit');
+  for (const route of ['resume/route.ts', 'health/route.ts']) {
+    const source = readFileSync(path.join(root, route), 'utf8');
+    assert.match(source, /currentActiveMember\(\)/, `${route} must re-check live membership via currentActiveMember()`);
+    assert.doesNotMatch(source, /currentEditor\(\)/, `${route} must not trust cookie-only currentEditor()`);
+    assert.match(source, /clearEditorSession\(\)/, `${route} must clear revoked session and Draft Mode`);
+  }
+  const sessionSource = readFileSync(path.join(process.cwd(), 'src', 'lib', 'inline-edit', 'session.ts'), 'utf8');
+  assert.match(sessionSource, /export async function clearEditorSession[\s\S]*?delete\(SESSION_COOKIE\)[\s\S]*?delete\(PAUSED_COOKIE\)[\s\S]*?draftMode\(\)\)\.disable\(\)/);
+});

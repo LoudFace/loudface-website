@@ -13,8 +13,8 @@ import '../../service-v11/cro-sections.css';
 import '../../service-v11/svc.css';
 import '../../seo-for-v11/industry.css';
 import { fetchSeoPages } from '@/lib/cms-data';
+import { CODE_OWNED_SEO_PAGES, CODE_OWNED_SEO_SLUGS } from '@/lib/code-owned-seo-pages';
 import { getSeoForHubContent, rawContent, type SeoForHubContent } from '@/lib/content-utils';
-import type { SeoPage } from '@/lib/types';
 import { IndustryHubV11 } from '../../seo-for-v11/IndustryHubV11';
 import { getIndustryShell } from '../../seo-for-v11/shell';
 import { serializeJsonLd } from '@/lib/schema-utils';
@@ -46,46 +46,11 @@ export const metadata: Metadata = {
   },
 };
 
-// The code-owned long reads, listed with the Sanity seoPages in the ItemList JSON-LD.
-const CODE_OWNED_HR_TECH_PAGE: SeoPage = {
-  id: 'code-hr-tech',
-  name: 'HR Tech SaaS',
-  slug: 'hr-tech',
-  'meta-description':
-    'SEO, AEO and GEO for HR tech SaaS. Build a buyer-led discovery system for HRIS, ATS and payroll categories.',
-  'hero-headline': 'SEO, AEO and GEO for HR Tech SaaS',
-};
-
-const CODE_OWNED_EDTECH_PAGE: SeoPage = {
-  id: 'code-edtech',
-  name: 'EdTech SaaS',
-  slug: 'edtech',
-  'meta-description':
-    'SEO, AEO and GEO for edtech SaaS. Build the evidence, privacy, rostering and procurement pages institutional buyers check before they buy.',
-  'hero-headline': 'SEO, AEO and GEO for EdTech SaaS',
-};
-
-const CODE_OWNED_AI_STARTUPS_PAGE: SeoPage = {
-  id: 'code-ai-startups',
-  name: 'AI Startups',
-  slug: 'ai-startups',
-  'meta-description':
-    'SEO, AEO and GEO for AI startups. Build the data-handling, governance, accuracy and documentation pages a security reviewer checks before they buy.',
-  'hero-headline': 'SEO, AEO and GEO for AI Startups',
-};
-
 export default async function SeoForHubPage() {
   const [h, { home, c, data, cards }, cmsSeoPages] = await Promise.all([getSeoForHubContent(), getIndustryShell(), fetchSeoPages()]);
   const seoPages = [
-    ...cmsSeoPages.filter(
-      (page) =>
-        page.slug !== CODE_OWNED_HR_TECH_PAGE.slug &&
-        page.slug !== CODE_OWNED_EDTECH_PAGE.slug &&
-        page.slug !== CODE_OWNED_AI_STARTUPS_PAGE.slug
-    ),
-    CODE_OWNED_HR_TECH_PAGE,
-    CODE_OWNED_EDTECH_PAGE,
-    CODE_OWNED_AI_STARTUPS_PAGE,
+    ...cmsSeoPages.filter((page) => !CODE_OWNED_SEO_SLUGS.has(page.slug)),
+    ...CODE_OWNED_SEO_PAGES,
   ];
   // --- Structured Data ---
   const breadcrumbSchema = {

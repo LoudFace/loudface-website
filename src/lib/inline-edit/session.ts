@@ -14,8 +14,9 @@ import 'server-only';
  * there is no session database to run or leak.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { cookies } from 'next/headers';
+import { cookies, draftMode } from 'next/headers';
 import { hasGitHubCredentials } from './github';
+import { PAUSED_COOKIE } from './guard';
 import { loadEditors } from './editors';
 import { mergeAccess } from './editors-list';
 import { isCommenter } from './commenters';
@@ -225,6 +226,24 @@ export function readJoinToken(token: string): { email: string; link: string } | 
 export async function currentEditor(): Promise<string | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   return token ? open('session', token) : null;
+}
+
+/**
+ * The signed-in person, only if they still hold live access (owner, invited
+ * editor, or commenter). Removing somebody from editors.json or the Spine
+ * revokes them immediately instead of letting an 8-hour cookie keep working.
+ */
+export async function currentActiveMember(): Promise<string | null> {
+  const email = await currentEditor();
+  return email && (await mayComment(email)) ? email : null;
+}
+
+/** End an editor or commenter session: clear both cookies and turn Draft Mode off. */
+export async function clearEditorSession(): Promise<void> {
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
+  jar.delete(PAUSED_COOKIE);
+  (await draftMode()).disable();
 }
 
 /**

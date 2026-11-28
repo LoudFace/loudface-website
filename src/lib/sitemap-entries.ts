@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { fetchSitemapData } from '@/lib/cms-data';
+import { CODE_OWNED_SEO_PAGES, CODE_OWNED_SEO_SLUGS } from '@/lib/code-owned-seo-pages';
 import { getRedirectedPaths } from '@/lib/redirected-paths';
 import { TEAM_HIDDEN } from '@/app/about-v3/data';
 
@@ -65,24 +66,12 @@ export async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.8,
     },
-    {
-      url: `${baseUrl}/seo-for/hr-tech`,
-      lastModified: new Date('2026-09-05'),
-      changeFrequency: 'monthly',
+    ...CODE_OWNED_SEO_PAGES.map((page) => ({
+      url: `${baseUrl}/seo-for/${page.slug}`,
+      lastModified: new Date(page.lastModified),
+      changeFrequency: 'monthly' as const,
       priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/seo-for/edtech`,
-      lastModified: new Date('2026-09-06'),
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/seo-for/ai-startups`,
-      lastModified: new Date('2026-09-10'),
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
+    })),
     // Contact (net-new v3 page; previously 301'd to /)
     {
       url: `${baseUrl}/contact`,
@@ -246,12 +235,7 @@ export async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
 
   // SEO industry pages
   const seoPageEntries: MetadataRoute.Sitemap = seoPages
-    .filter(
-      (page) =>
-        page.slug !== 'hr-tech' &&
-        page.slug !== 'edtech' &&
-        page.slug !== 'ai-startups'
-    )
+    .filter((page) => typeof page.slug === 'string' && !CODE_OWNED_SEO_SLUGS.has(page.slug))
     .map((page) => ({
       url: `${baseUrl}/seo-for/${page.slug}`,
       ...lastMod(page._updatedAt),

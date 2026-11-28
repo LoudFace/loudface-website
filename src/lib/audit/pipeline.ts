@@ -103,29 +103,107 @@ function combinePartialReasons(traceReason?: string, deadlineReason?: string): s
 
 // ─── Redis Client (reuse across invocations in warm lambdas) ─────────
 
+const REDIS_CONNECT_TIMEOUT_MS = 3_000;
+const REDIS_RETRY_COOLDOWN_MS = 30_000;
+const MAX_MEMORY_RECORDS = 50;
+
 let redisClient: RedisClientType | null = null;
+let redisCooldownUntil = 0;
+
+/**
+ * Bounded per-instance fallback store used only when Redis is suspended or
+ * unreachable, so in-flight audits started via after() can still progress and
+ * render on the same warm instance instead of hard-failing every POST.
+ */
+const memoryRecords = new Map<string, { record: AuditRecord; expiresAt: number }>();
+
+function readMemoryRecord(id: string): AuditRecord | null {
+  const entry = memoryRecords.get(id);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    memoryRecords.delete(id);
+    return null;
+  }
+  return structuredClone(entry.record);
+}
+
+function writeMemoryRecord(record: AuditRecord): void {
+  const now = Date.now();
+  if (!memoryRecords.has(record.id) && memoryRecords.size >= MAX_MEMORY_RECORDS) {
+    for (const [key, entry] of memoryRecords) {
+      if (entry.expiresAt <= now) memoryRecords.delete(key);
+    }
+    while (memoryRecords.size >= MAX_MEMORY_RECORDS) {
+      const oldestKey = memoryRecords.keys().next().value;
+      if (oldestKey === undefined) break;
+      memoryRecords.delete(oldestKey);
+    }
+  }
+  memoryRecords.set(record.id, {
+    record: structuredClone(record),
+    expiresAt: now + AUDIT_TTL * 1000,
+  });
+}
 
 export async function getRedis(): Promise<RedisClientType> {
   if (redisClient?.isOpen) return redisClient;
 
-  redisClient = createClient({ url: process.env.REDIS_URL! });
-  redisClient.on('error', (err) => console.error('[Redis]', err));
-  await redisClient.connect();
-  return redisClient;
+  const url = process.env.REDIS_URL;
+  if (!url) {
+    throw new Error('REDIS_URL is not set');
+  }
+
+  if (Date.now() < redisCooldownUntil) {
+    throw new Error('Redis temporarily unavailable (cooldown active)');
+  }
+
+  const client: RedisClientType = createClient({
+    url,
+    socket: {
+      connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
+      // Fail fast when Redis is suspended/unreachable so fallback paths run
+      // immediately; the next request after REDIS_RETRY_COOLDOWN_MS reconnects.
+      reconnectStrategy: false,
+    },
+  });
+  client.on('error', (err) => console.error('[Redis]', err));
+
+  try {
+    await client.connect();
+    redisClient = client;
+    redisCooldownUntil = 0;
+    return client;
+  } catch (err) {
+    redisClient = null;
+    redisCooldownUntil = Date.now() + REDIS_RETRY_COOLDOWN_MS;
+    await client.close().catch(() => undefined);
+    throw err;
+  }
 }
 
 // ─── KV Helpers ─────────────────────────────────────────────────────
 
 export async function getAuditRecord(id: string): Promise<AuditRecord | null> {
-  const redis = await getRedis();
-  const raw = await redis.get(`audit:${id}`);
-  if (!raw) return null;
-  return JSON.parse(raw) as AuditRecord;
+  try {
+    const redis = await getRedis();
+    const raw = await redis.get(`audit:${id}`);
+    if (raw) return JSON.parse(raw) as AuditRecord;
+    return readMemoryRecord(id);
+  } catch (err) {
+    const fallback = readMemoryRecord(id);
+    if (fallback) return fallback;
+    throw err;
+  }
 }
 
 export async function setAuditRecord(record: AuditRecord): Promise<void> {
-  const redis = await getRedis();
-  await redis.set(`audit:${record.id}`, JSON.stringify(record), { EX: AUDIT_TTL });
+  try {
+    const redis = await getRedis();
+    await redis.set(`audit:${record.id}`, JSON.stringify(record), { EX: AUDIT_TTL });
+  } catch (err) {
+    console.warn('[Audit] Redis unavailable for setAuditRecord, using bounded in-memory fallback:', err);
+    writeMemoryRecord(record);
+  }
 }
 
 /**
@@ -168,11 +246,15 @@ export async function runAudit(id: string): Promise<void> {
     return;
   }
 
-  const { companyName, url } = record.input;
+  const { companyName, contactName, url } = record.input;
   const domain = url
     .replace(/^https?:\/\//, '')
     .replace(/^www\./, '')
     .replace(/\/.*$/, '');
+
+  console.log(
+    `[Audit] Starting ${id} for ${companyName} (${domain})${contactName ? ` — contact: ${contactName}` : ''}`,
+  );
 
   // Create a trace collector to track all API calls
   const tracer = new TraceCollector();

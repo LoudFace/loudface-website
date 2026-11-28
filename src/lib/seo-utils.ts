@@ -155,12 +155,11 @@ const LEGACY_URL_MAP: Record<string, string> = {
   '/blog/ai-citation-benchmark-b2b-saas-2026': '/research/ai-citation-benchmark-b2b-saas-2026',
   // Renamed pages
   '/about-us': '/about',
-  // '/contact' was removed from this map 2026-07-15 — it is a real page now
-  // (net-new v3 route). Do NOT re-add a '/contact' rewrite.
+  // '/contact' (2026-07-15) and '/services' (2026-07-12) were removed from this map —
+  // both are live canonical pages. Do NOT re-add rewrites for either.
   '/why-webflow': '/services/webflow',
-  '/services': '/services/webflow',
   // Old blog slugs
-  '/blog/the-future-of-webflow': '/blog/how-to-future-proof-your-webflow-website-for-search-and-ai-agents',
+  '/blog/the-future-of-webflow': '/blog/answer-engine-optimization-guide-2026',
   '/blog/is-webflow-good-for-small-businesses': '/blog/why-saas-companies-are-moving-to-webflow-in-2026-and-what-they-gain',
   '/blog/seo-vs-aeo-what-actually-changes-for-your-webflow-site-in-2026': '/blog/seo-vs-aeo-for-webflow',
   '/blog/seo-vs-aeo-webflow': '/blog/seo-vs-aeo-for-webflow',

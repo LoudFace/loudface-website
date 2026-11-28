@@ -70,7 +70,8 @@ export default function proxy(request: NextRequest) {
     pathname.endsWith('.md') &&
     !pathname.startsWith('/api/') &&
     !pathname.startsWith('/studio/') &&
-    !pathname.startsWith('/p/')
+    !pathname.startsWith('/p/') &&
+    !pathname.startsWith('/a/')
   ) {
     // The homepage has no name to put before ".md", so its twin is /index.md.
     const stripped = pathname.slice(0, -3); // strip .md
@@ -90,10 +91,11 @@ export default function proxy(request: NextRequest) {
     !request.nextUrl.search.includes('_rsc=') &&
     !pathname.startsWith('/api/') &&
     !pathname.startsWith('/studio') &&
-    // Gated proposals are documents for one named reader, not a public page
-    // with a Markdown twin. Nothing under /p/ is content-negotiable. The same
-    // holds for the private feedback link and board.
+    // Gated proposals (/p/) and prospect audits (/a/) are documents for one named
+    // reader, not public pages with a Markdown twin. Nothing under /p/ or /a/ is
+    // content-negotiable. The same holds for the private feedback link and board.
     !pathname.startsWith('/p/') &&
+    !pathname.startsWith('/a/') &&
     !pathname.startsWith('/fb/') &&
     !pathname.startsWith('/feedback/');
 
