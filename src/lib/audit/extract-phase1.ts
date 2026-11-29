@@ -16,7 +16,7 @@
 import { z } from 'zod';
 import { extractStructured } from './extract-structured';
 import { formatGroundTruthForPrompt, type GroundTruth } from './ground-truth';
-import type { BrandBaselineData, PlatformResult } from './types';
+import type { AIPlatform, BrandBaselineData, PlatformResult } from './types';
 import type { TraceCollector } from './dataforseo';
 
 // ─── Schema ─────────────────────────────────────────────────────────
@@ -117,32 +117,77 @@ export type Phase1Extraction = z.infer<typeof Phase1Schema>;
 
 // ─── Prompt construction ────────────────────────────────────────────
 
-function formatPlatformResponses(results: PlatformResult[], maxChars = 4500): string {
-  const lines: string[] = [];
-  let usedChars = 0;
+const DEFAULT_PHASE1_MAX_CHARS = 20_000;
+const MAX_RESPONSE_SNIPPET_CHARS = 750;
+const MIN_PARTIAL_SNIPPET_CHARS = 80;
 
-  // Group by platform for readability
-  const byPlatform: Record<string, PlatformResult[]> = {};
+/**
+ * Format Phase 1 raw responses across all AI platforms with a balanced per-platform
+ * character budget (water-filling allocation) so no single platform can starve the
+ * others. Every platform with non-empty responses is guaranteed at least
+ * `Math.floor(maxChars / platformCount)` chars, and surplus from shorter platforms
+ * is redistributed fairly to longer ones.
+ */
+export function formatPlatformResponses(
+  results: PlatformResult[],
+  maxChars = DEFAULT_PHASE1_MAX_CHARS,
+): string {
+  const byPlatform: Partial<Record<AIPlatform, string[]>> = {};
   for (const r of results) {
     if (!r.rawResponse) continue;
-    (byPlatform[r.platform] ??= []).push(r);
+    (byPlatform[r.platform] ??= []).push(r.rawResponse);
   }
 
-  for (const platform of Object.keys(byPlatform)) {
-    const header = `\n─── ${platform} ───`;
-    if (usedChars + header.length > maxChars) break;
-    lines.push(header);
-    usedChars += header.length;
+  const platforms = PLATFORMS.filter((p) => (byPlatform[p]?.length ?? 0) > 0);
+  if (platforms.length === 0) return '';
 
-    for (const r of byPlatform[platform]) {
-      const snippet = r.rawResponse!.slice(0, 600);
-      const entry = `• ${snippet}`;
-      if (usedChars + entry.length > maxChars) {
-        lines.push('[… more responses truncated …]');
-        return lines.join('\n');
+  const prepared = platforms.map((platform) => {
+    const header = `\n─── ${platform} ───`;
+    const entries = (byPlatform[platform] ?? []).map((raw) => `• ${raw.slice(0, MAX_RESPONSE_SNIPPET_CHARS)}`);
+    const naturalLen = header.length + entries.reduce((sum, e) => sum + 1 + e.length, 0);
+    return { platform, header, entries, naturalLen, budget: 0 };
+  });
+
+  // Water-filling: shortest platforms take what they need first; remaining budget
+  // is divided evenly across the remaining platforms (reserve inter-platform newlines).
+  const byLength = [...prepared].sort((a, b) => a.naturalLen - b.naturalLen);
+  let remainingBudget = Math.max(0, maxChars - (byLength.length - 1));
+  let remainingCount = byLength.length;
+  for (const item of byLength) {
+    const fairShare = Math.floor(remainingBudget / remainingCount);
+    const allocated = Math.min(item.naturalLen, fairShare);
+    item.budget = allocated;
+    remainingBudget -= allocated;
+    remainingCount -= 1;
+  }
+
+  const lines: string[] = [];
+  for (const item of prepared) {
+    if (item.budget < item.header.length) continue;
+
+    lines.push(item.header);
+    let used = item.header.length;
+    const willTruncate = item.naturalLen > item.budget;
+    const notice = `[… more ${item.platform} responses truncated …]`;
+    const contentLimit = willTruncate ? item.budget - (1 + notice.length) : item.budget;
+
+    for (let i = 0; i < item.entries.length; i++) {
+      const entry = item.entries[i];
+      const needed = 1 + entry.length;
+      if (used + needed <= contentLimit) {
+        lines.push(entry);
+        used += needed;
+        continue;
       }
-      lines.push(entry);
-      usedChars += entry.length;
+
+      const availableForPartial = contentLimit - used - 2;
+      if (availableForPartial >= MIN_PARTIAL_SNIPPET_CHARS) {
+        lines.push(`${entry.slice(0, availableForPartial)}…`);
+      }
+      if (used + 1 + notice.length <= item.budget) {
+        lines.push(notice);
+      }
+      break;
     }
   }
 

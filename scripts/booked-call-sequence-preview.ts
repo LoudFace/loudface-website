@@ -16,7 +16,7 @@ const when = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, wee
 
 const plan = planFor(b, since);
 const rows = plan.map((s) => {
-  const e = SEQUENCE_EMAILS[s.n](lead);
+  const e = SEQUENCE_EMAILS[s.n](leadFor(b, s.sendAt)!);
   return { n: s.n, at: when(s.sendAt), subject: e.subject, preheader: e.preheader, html: e.html };
 });
 const variants = (['info', 'saas', 'site'] as const).filter((v) => v !== verticalOf(b.src)).map((v) => ({ v, e: email3({ ...lead, vertical: v }) }));

@@ -32,6 +32,11 @@ const CONSENT_COUNTRIES = new Set([
   'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH',
 ]);
 
+/** Server-safe country lookup: Cloudflare fronts loudface.co; Vercel covers direct traffic. */
+export function readRequestCountry(headers: Pick<Headers, 'get'>): string | undefined {
+  return headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country') ?? undefined;
+}
+
 /** Server-safe. Unknown/missing country → true (block until told otherwise). */
 export function countryRequiresConsent(country: string | null | undefined): boolean {
   if (!country || country.length !== 2) return true;
@@ -43,18 +48,33 @@ export function countryRequiresConsent(country: string | null | undefined): bool
 }
 
 /**
- * Server equivalent of isTrackingAllowed(). The server cannot read browser GPC,
- * so the shared consent cookie wins first and the shared country policy supplies
- * the default. Keeping this beside countryRequiresConsent() prevents the server
- * experiment from drifting away from the client tracker gate.
+ * Server equivalent of isTrackingAllowed(). Explicit consent cookie wins first;
+ * otherwise an active Sec-GPC signal blocks tracking; otherwise the shared
+ * country policy supplies the default.
  */
 export function isTrackingAllowedServer(
   cookieValue: string | null | undefined,
   country: string | null | undefined,
+  secGpc?: boolean,
 ): boolean {
   if (cookieValue === 'granted') return true;
   if (cookieValue === 'denied') return false;
+  if (secGpc) return false;
   return !countryRequiresConsent(country);
+}
+
+/** Subscribe to consent changes in this tab (CONSENT_EVENT) and other tabs (storage mirror). */
+export function subscribeConsent(onChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === CONSENT_COOKIE) onChange();
+  };
+  window.addEventListener(CONSENT_EVENT, onChange);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(CONSENT_EVENT, onChange);
+    window.removeEventListener('storage', onStorage);
+  };
 }
 
 export function getStoredConsent(): ConsentValue | null {

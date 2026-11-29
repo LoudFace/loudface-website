@@ -2,19 +2,17 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import '../globals.css';
 import './proposal.css';
-import { countryRequiresConsent } from '@/lib/consent';
+import { ProposalConsentPrompt } from '@/components/proposal/ProposalConsentPrompt';
+import { countryRequiresConsent, readRequestCountry } from '@/lib/consent';
 
 /**
  * (proposal) layout — the chrome-free surface behind /p/<token>.
  *
- * No header, no footer, no Cal embed, no consent banner: a proposal is a
- * document, not a marketing page, and every extra element is one more thing
- * that can print badly or distract from the price.
- *
- * `data-lf-cr` carries the same consent verdict the (site) layout computes.
- * PostHog reads it (see src/lib/consent.ts) and stays off for EEA/UK/CH
- * readers who have not already accepted on loudface.co. Same policy as the
- * rest of the site, just without the banner.
+ * No header, no footer, no Cal embed, no Meta Pixel: a proposal is a
+ * document, not a marketing page. For EEA/UK/CH readers who have not yet made
+ * a cookie choice on loudface.co, ProposalConsentPrompt offers a minimal,
+ * print-hidden opt-in for PostHog reading telemetry; server-side unlock alerts
+ * run independently in unlockProposal().
  *
  * The route group is not part of the URL — (proposal)/p/[token] serves
  * /p/<token>.
@@ -28,15 +26,15 @@ export default async function ProposalLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const requestHeaders = await headers();
-  const country =
-    requestHeaders.get('cf-ipcountry') ?? requestHeaders.get('x-vercel-ip-country');
+  const consentRequired = countryRequiresConsent(readRequestCountry(requestHeaders));
 
   return (
     <div
       className="proposal-surface font-sans antialiased bg-surface-50 text-surface-950 min-h-screen"
-      data-lf-cr={countryRequiresConsent(country) ? '1' : '0'}
+      data-lf-cr={consentRequired ? '1' : '0'}
     >
       {children}
+      <ProposalConsentPrompt requiresConsent={consentRequired} />
     </div>
   );
 }

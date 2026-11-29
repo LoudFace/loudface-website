@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { sendMetaScheduleEvent } from '@/lib/meta-capi';
 import { bookingPhone, isMetaAdBooking, postApprovalCard, prepareSchedule } from '@/lib/meta-approval';
+import { extractCalWebhookUtm, type CalTracking } from '@/lib/cal-attribution';
 import { getPostHogServer } from '@/lib/posthog-server';
+import { isInternalEmail } from '@/lib/site-contact';
 import { notifySlackOfLead } from '@/lib/slack-notify';
 import { sendBookedCallEmail } from '@/lib/booked-call-email';
 
@@ -10,14 +12,6 @@ type CalAttendee = {
   email?: string;
   name?: string;
   timeZone?: string;
-};
-
-type CalTracking = {
-  utm_source?: string;
-  utm_medium?: string;
-  utm_campaign?: string;
-  utm_term?: string;
-  utm_content?: string;
 };
 
 type CalWebhookPayload = {
@@ -39,28 +33,6 @@ type CalWebhookPayload = {
     tracking?: CalTracking;
   };
 };
-
-const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'] as const;
-
-// Cal.com does NOT forward UTM query params from embed URLs to webhooks by default.
-// This extractor works only if the event type has hidden custom questions named
-// utm_source/utm_medium/etc. that the embed config prefills. Kept defensive in case
-// someone adds those later; will be empty otherwise.
-function extractUtm(payload: CalWebhookPayload['payload']): CalTracking {
-  const out: CalTracking = {};
-  const tracking = payload?.tracking;
-  const responses = payload?.responses;
-  for (const key of UTM_KEYS) {
-    const fromTracking = tracking?.[key];
-    if (typeof fromTracking === 'string' && fromTracking) {
-      out[key] = fromTracking;
-      continue;
-    }
-    const resp = responses?.[key]?.value;
-    if (typeof resp === 'string' && resp) out[key] = resp;
-  }
-  return out;
-}
 
 // Allowlist: exactly ONE booking question crosses to PostHog — the attribution
 // question, whose live label is "How did you hear about us?" (verified against
@@ -207,9 +179,12 @@ export async function POST(request: Request) {
 
   // An intro call booked by someone at LoudFace is a team test of the booker (the referral-tag check of
   // 2026-10-28 made one), never a lead: no email, no Slack card, no PostHog event and no Meta conversion.
-  if (isLeadBooking(body.payload) && email?.endsWith('@loudface.co')) {
+  if (isLeadBooking(body.payload) && isInternalEmail(email)) {
     return NextResponse.json({ received: true, ignored: 'team test' });
   }
+
+  const utm = extractCalWebhookUtm(body.payload);
+  const phone = bookingPhone(body.payload?.responses);
 
   // Runs before the no-email guard: a booking with no attendee email is still a
   // lead a human should see. Never throws — see notifySlackOfLead. PostHog and
@@ -231,8 +206,8 @@ export async function POST(request: Request) {
           eventTypeId: body.payload?.eventTypeId,
           eventTypeSlug: body.payload?.type,
           fbc: nonEmptyString(body.payload?.metadata?.fbc),
-          utmSource: extractUtm(body.payload).utm_source,
-          utmMedium: extractUtm(body.payload).utm_medium,
+          utmSource: utm.utm_source,
+          utmMedium: utm.utm_medium,
         }),
       });
     }
@@ -241,12 +216,13 @@ export async function POST(request: Request) {
       event,
       name: attendee?.name,
       email,
+      phone,
       timeZone: attendee?.timeZone,
       eventTitle: body.payload?.title ?? body.payload?.type,
       startTime: body.payload?.startTime,
       bookingUid: body.payload?.uid,
       answers: collectAnswers(body.payload),
-      utm: extractUtm(body.payload),
+      utm,
     });
   }
 
@@ -284,15 +260,14 @@ export async function POST(request: Request) {
     // Other event types never reach Meta in this mode, and neither does an intro call that did not come from a Meta ad.
     if (process.env.META_SCHEDULE_MODE === 'approval') {
       if (!isLeadBooking(body.payload)) return;
-      const adUtm = extractUtm(body.payload);
-      if (!isMetaAdBooking({ eventTypeId: body.payload?.eventTypeId, eventTypeSlug: body.payload?.type, fbc, utmSource: adUtm.utm_source, utmMedium: adUtm.utm_medium })) {
+      if (!isMetaAdBooking({ eventTypeId: body.payload?.eventTypeId, eventTypeSlug: body.payload?.type, fbc, utmSource: utm.utm_source, utmMedium: utm.utm_medium })) {
         console.log('[meta-approval] no card: booking did not come from a Meta ad');
         return;
       }
       const card = {
         name: attendee?.name,
         email,
-        phone: bookingPhone(body.payload?.responses),
+        phone,
         startTime: body.payload?.startTime,
         timeZone: attendee?.timeZone,
         bookingUid,
@@ -308,10 +283,14 @@ export async function POST(request: Request) {
     await sendMetaScheduleEvent({
       bookingUid,
       email,
+      phone,
       name: attendee?.name,
       eventTime: toEventTime(body.createdAt),
       fbp,
       fbc,
+      userAgent,
+      clientIp,
+      sourceUrl,
     });
   };
 
@@ -322,7 +301,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true });
   }
 
-  const utm = extractUtm(body.payload);
   const leadSource = extractLeadSource(body.payload);
 
   const properties = {

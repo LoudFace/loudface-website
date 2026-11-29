@@ -307,12 +307,12 @@ function isRetryableStatus(status: number): boolean {
 /**
  * Every open role, ready to render.
  *
- * NEVER THROWS. The (site) tree renders dynamically (SanityLive lives in the
- * layout), so an uncaught throw here is a 500 on the whole page rather than a
- * stale-but-good render — ISR's serve-the-last-good-page behaviour does not
- * apply to a route that is server-rendered on demand. So instead of throwing,
- * this reports `unavailable` and lets the page say something true about not
- * being able to load the list.
+ * NEVER THROWS. The (site) tree renders dynamically (the layout reads request
+ * headers and cookies), so an uncaught throw here is a 500 on the whole page
+ * rather than a stale-but-good render — ISR's serve-the-last-good-page
+ * behaviour does not apply to a route that is server-rendered on demand. So
+ * instead of throwing, this reports `unavailable` and lets the page say
+ * something true about not being able to load the list.
  *
  * Retries once on 429/5xx, honouring Retry-After when Notion sends it.
  */

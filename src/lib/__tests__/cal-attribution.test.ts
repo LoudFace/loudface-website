@@ -34,6 +34,11 @@ describe('buildCalBookingConfig', () => {
     assert.equal(config.utm_campaign, 'q4_aeo');
     assert.equal(config.utm_content, '/pricing');
     assert.equal(config.utm_term, 'saas');
+    assert.equal(config['metadata[utm_source]'], 'facebook');
+    assert.equal(config['metadata[utm_medium]'], 'paid_social');
+    assert.equal(config['metadata[utm_campaign]'], 'q4_aeo');
+    assert.equal(config['metadata[utm_content]'], '/pricing');
+    assert.equal(config['metadata[utm_term]'], 'saas');
     assert.equal(config['metadata[fbp]'], 'fb.1.1700000000000.987654321');
     assert.equal(config['metadata[fbc]'], 'fb.1.1700000123000.IwAR123');
     assert.equal(config['metadata[lf_tag]'], 'arnel');

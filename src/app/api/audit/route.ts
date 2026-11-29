@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid';
 import { setAuditRecord, getRedis, runAudit } from '@/lib/audit/pipeline';
 import { checkAuditRateLimit } from '@/lib/audit/rate-limit';
 import { extractBrandFromUrl, normalizeBrandName } from '@/lib/audit/extract-brand';
+import { deliverAuditLead, readConsentFromHeaders } from '@/lib/audit/lead-delivery';
 import type { AuditRecord } from '@/lib/audit/types';
 import { extractClientIp } from '@/lib/client-ip';
 
@@ -134,8 +135,23 @@ export async function POST(request: Request) {
 
     await setAuditRecord(record);
 
-    // ─── Fire Background Processing ───────────────────────────────
+    const { country, consentCookie, secGpc } = readConsentFromHeaders(request.headers);
+
+    // ─── Deliver Lead & Fire Background Processing ────────────────
+    // Deliver the prospect's details to Slack (and server-side PostHog when
+    // permitted) before running the long audit pipeline so leads never expire
+    // silently in Redis or get dropped by EEA/adblocker client scripts.
     after(async () => {
+      await deliverAuditLead({
+        auditId: id,
+        email: normalizedEmail,
+        contactName: normalizedContactName,
+        companyName: extracted.name,
+        url: normalizedUrl,
+        country,
+        consentCookie,
+        secGpc,
+      });
       await runAudit(id);
     });
 

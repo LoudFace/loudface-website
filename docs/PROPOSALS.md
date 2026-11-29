@@ -142,25 +142,23 @@ Clients forward proposals internally as PDFs, so Cmd+P is a supported output.
 It prints without the access form, keeps the dark header and the pricing cards
 in colour, and avoids splitting tables and cards across pages.
 
-## Seeding the Jaris proposal
+## Seeding a proposal from a local JSON file
 
-The Jaris proposal is already written as a script, ported from the Notion page:
+Client-specific proposal payloads carry real pricing and discounts, so they stay
+untracked under `scripts/local-proposals/` (gitignored) and are seeded through
+the single generic script `scripts/create-proposal.mjs`:
 
 ```bash
-# see what it will write, without writing anything
-node scripts/create-proposal-jaris.mjs --dry-run
+# preview the normalized Sanity document without writing anything
+node scripts/create-proposal.mjs --input=scripts/local-proposals/acme.json --dry-run
 
-# actually write it (needs SANITY_API_TOKEN or SANITY_PROPOSALS_WRITE_TOKEN)
-node scripts/create-proposal-jaris.mjs
+# write to the private proposals dataset (needs SANITY_PROPOSALS_WRITE_TOKEN or SANITY_API_TOKEN)
+node scripts/create-proposal.mjs --input=scripts/local-proposals/acme.json
 ```
 
-It prints the link and the access code once, at the end. It writes the
-proposal as a **Draft**, so open `/studio/proposals`, read it, then set the
-status to **Sent**.
-
-The Notion page also had four case-study videos and a review-links line. There
-is no video block in the proposal schema, so those were not ported — send them
-the way you always have.
+It prints the link and the access code once, at the end, and defaults
+`validUntil` to 90 days out. It writes the proposal as a **Draft**, so open
+`/studio/proposals`, read it, then set the status to **Sent**.
 
 ## Things worth knowing
 

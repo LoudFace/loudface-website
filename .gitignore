@@ -66,6 +66,9 @@ scripts/internal-links/inventory.json
 scripts/internal-links/patches/
 public/preview/
 
-# Proposal document backups — they carry client pricing.
+# Proposal document backups and local client payloads — they carry client pricing, never commit.
 scripts/backups/
+scripts/local-proposals/
+scripts/create-proposal-*.mjs
+scripts/update-proposal-*.mjs
 .feedback-data/

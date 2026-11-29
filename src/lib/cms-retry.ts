@@ -4,9 +4,10 @@
  * Sanity's edge occasionally drops a connection mid-request — observed in the
  * browser as `QUIC_PROTOCOL_ERROR` / `ERR_CONNECTION_RESET`, and on the server
  * as a thrown fetch error. Because the entire (site) route group renders
- * dynamically (SanityLive is mounted in the layout), every request re-queries
- * Sanity live with no cached/static fallback. So a single dropped connection on
- * an *unguarded* fetch (e.g. fetchItemBySlug) surfaces to the visitor as a 500.
+ * dynamically (the layout reads request headers and cookies), every request
+ * re-queries Sanity live with no cached/static fallback. So a single dropped
+ * connection on an *unguarded* fetch (e.g. fetchItemBySlug) surfaces to the
+ * visitor as a 500.
  *
  * One short-backoff retry absorbs that class of blip. A genuinely persistent
  * failure still throws after the final attempt — deliberately, so a real outage

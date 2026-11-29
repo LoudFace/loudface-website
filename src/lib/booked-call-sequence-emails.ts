@@ -29,6 +29,8 @@ export type SequenceLead = {
   callDate: string; // "Friday, 14 Nov"
   callTime: string; // "09:30"
   callDay: string; // "Friday"
+  /** Whether the call is today, tomorrow, or later on the lead's clock at the email's scheduled send time. */
+  callIs: 'today' | 'tomorrow' | 'later';
   callMonth: string; // "NOV"
   callDaynum: string; // "14"
   tzLabel: string; // "(PST, your time)"
@@ -149,8 +151,9 @@ function signature(line?: string): string {
   );
 }
 
-/** The thin trust strip at the foot of every email: three ratings, one row of client logos (Arnel, 2026-11-04).
- *  Scores read off the live profiles on 2026-11-04: Clutch 4.8, Google 5.0, Trustpilot 4.3 (9 reviews, all 5 stars). */
+/** The thin trust strip at the foot of every email: two verified public ratings and one row of client logos.
+ *  Scores read off the live profiles on 2026-11-04: Clutch 4.8, Google 5.0.
+ *  Never include Trustpilot here (public-site/email legal warnings 27 Oct & 3 Nov 2026). */
 function proofStrip(): string {
   const rating = (icon: string, name: string, score: string, w = 16) => `<td class="rcell" valign="middle" style="padding-right:18px;white-space:nowrap;">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
@@ -168,7 +171,7 @@ function proofStrip(): string {
     .map(([name, w, h, alt, cls]) => `<td class="lcell${cls === 'hide-sm' ? ' hide-sm' : ''}" valign="middle" style="padding-right:22px;"><img class="logo${cls === 'logo-mb' ? ' logo-mb' : ''}" src="${IMG}logo-${name}.png" width="${w}" height="${h}" alt="${alt}" style="display:block;border:0;height:${h}px;"></td>`)
     .join('');
   return row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${LINE};"><tr><td style="padding-top:22px;">
-      <table role="presentation" cellpadding="0" cellspacing="0"><tr>${rating('clutch', 'Clutch', '4.8', 14)}${rating('google', 'Google', '5.0')}${rating('trustpilot', 'Trustpilot', '4.3')}</tr></table>
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>${rating('clutch', 'Clutch', '4.8', 14)}${rating('google', 'Google', '5.0')}</tr></table>
       <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:18px;"><tr>${cells}</tr></table>
     </td></tr></table>`, '32px 52px 40px');
 }
@@ -194,7 +197,7 @@ const stage = (inner: string, pad = '36px 52px 34px') =>
 // ---------- quotes ----------
 
 export type Quote = {
-  id: 'kevin' | 'kenneth' | 'jordan' | 'sarig';
+  id: 'kevin' | 'kenneth' | 'jordan' | 'maksim';
   body: string;
   name: string;
   role: string;
@@ -205,7 +208,7 @@ export type Quote = {
   result?: [string, string];
 };
 
-// Quotes, verbatim. Sources: Clutch reviews (2 Sep 2026), loudface.co case studies, Trustpilot.
+// Quotes, verbatim. Sources: Clutch reviews (2 Sep 2026), loudface.co case studies, and client video testimonials.
 export const QUOTES: Record<Quote['id'], Quote> = {
   kevin: {
     id: 'kevin',
@@ -234,12 +237,12 @@ export const QUOTES: Record<Quote['id'], Quote> = {
     initials: 'JH',
     result: ['$6,000', 'Hayes Media, from one search lead'],
   },
-  sarig: {
-    id: 'sarig',
-    body: '"From start to finish, the team exceeded expectations, handling everything from branding and design to development with incredible professionalism and expertise."',
-    name: 'Sarig Reichert',
-    role: 'CPO, Dimer Health &middot; Trustpilot review',
-    initials: 'SR',
+  maksim: {
+    id: 'maksim',
+    body: '"The first landing page we developed generated over a million dollars in revenue. Before starting to work with them, we tested probably eight to nine different vendors over the last few years, but never really found anyone who can deliver the quality we\'re looking for as consistently as LoudFace."',
+    name: 'Maksim Polupanov',
+    role: 'CEO, Outbound Specialist &middot; video testimonial',
+    initials: 'MP',
   },
 };
 
@@ -387,23 +390,53 @@ const CASES: Record<Vertical, Case> = {
 /** The three quotes in email 4: never the one the lead read in email 3. The first one leads. */
 export function quotesFor(vertical: Vertical): Quote[] {
   const used = CASES[vertical].quote;
-  return (['kevin', 'kenneth', 'jordan', 'sarig'] as const).filter((id) => id !== used).slice(0, 3).map((id) => QUOTES[id]);
+  return (['kevin', 'kenneth', 'jordan', 'maksim'] as const).filter((id) => id !== used).slice(0, 3).map((id) => QUOTES[id]);
 }
 
 const plain = (html: string) =>
   html.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '').replace(/&times;/g, 'x').replace(/&middot;/g, '·').replace(/&rsquo;/g, '’').replace(/&amp;/g, '&');
 
+// ---------- the call day in a sentence ----------
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "on Friday", or "today" / "tomorrow" when the email goes out that close to the call. */
+function onDay(l: SequenceLead): string {
+  switch (l.callIs) {
+    case 'today': return 'today';
+    case 'tomorrow': return 'tomorrow';
+    case 'later': return `on ${l.callDay}`;
+  }
+}
+/** "before Friday", or "before our call" when "before today" would read wrong. */
+function beforeDay(l: SequenceLead): string {
+  switch (l.callIs) {
+    case 'today':
+    case 'tomorrow':
+      return 'before our call';
+    case 'later':
+      return `before ${l.callDay}`;
+  }
+}
+/** The call card's day: "Friday", "Today" or "Tomorrow". */
+function dayLabel(l: SequenceLead): string {
+  switch (l.callIs) {
+    case 'today': return 'Today';
+    case 'tomorrow': return 'Tomorrow';
+    case 'later': return l.callDay;
+  }
+}
+
 // ---------- the five emails ----------
 
 export function email2(l: SequenceLead): RenderedEmail {
-  const subject = `Who you're meeting on ${l.callDay}`;
-  const preheader = `Arnel Bukva, founder of LoudFace, runs your call on ${l.callDay}.`;
+  const subject = `Who you're meeting ${onDay(l)}`;
+  const preheader = `Arnel Bukva, founder of LoudFace, runs your call ${onDay(l)}.`;
   const c = chartFor(l.vertical);
-  const day = esc(l.callDay);
-  const p1 = `I started LoudFace in 2019, and I still run every first call myself. Before ${day} I'll look at ${esc(l.site)}, so our 30 minutes go to your numbers, not to introductions.`;
+  const on = esc(onDay(l));
+  const p1 = `I started LoudFace in 2019, and I still run every first call myself. ${esc(capital(beforeDay(l)))} I'll look at ${esc(l.site)}, so our 30 minutes go to your numbers, not to introductions.`;
   const p2 = 'We design, write and build the pages Google ranks and AI answers like ChatGPT cite. One team does the strategy, the writing, the design and the build. Radisson Hotels Group, Montblanc, Hoxhunt and Toku work with us.';
   const p3 = "You booked the call to find out if we can grow the traffic your site gets from search. That's the whole agenda.";
-  const close = `If there's one question you want answered on ${day}, reply with it. I'll come prepared.`;
+  const close = `If there's one question you want answered ${on}, reply with it. I'll come prepared.`;
   const panel = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${STAGE};"><tr><td class="stage" style="padding:36px 26px 30px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
         <tr><td class="stage-txt" style="padding:0 14px;">${text('We grow the traffic your site gets from Google and AI answers.', 30, 33, '#FFFFFF', 500, HEAD_F, 'letter-spacing:-0.9px;', 'h2')}</td></tr>
@@ -420,9 +453,9 @@ export function email2(l: SequenceLead): RenderedEmail {
   const rows = [
     topbar(),
     row(`<img src="${IMG}arnel.jpg" width="72" height="72" alt="Arnel Bukva" style="display:block;border:0;border-radius:36px;">`),
-    h1(`Hi ${esc(l.firstName)}, I'm Arnel.<br>We meet on ${day}.`),
+    h1(`Hi ${esc(l.firstName)}, I'm Arnel.<br>We meet ${on}.`),
     para(p1, '24px 52px 16px'),
-    callCard(l, `${day} at ${esc(l.callTime)} ${esc(zone(l))}`, '30 minutes on Google Meet &middot; the invite is in your calendar'),
+    callCard(l, `${esc(dayLabel(l))} at ${esc(l.callTime)} ${esc(zone(l))}`, '30 minutes on Google Meet &middot; the invite is in your calendar'),
     para(p2),
     para(p3, '0 52px 36px'),
     `<tr><td>${panel}</td></tr>`,
@@ -431,7 +464,7 @@ export function email2(l: SequenceLead): RenderedEmail {
     proofStrip(),
   ].join('\n');
   const text_ = [
-    `Hi ${l.firstName}, I'm Arnel. We meet on ${l.callDay}.`,
+    `Hi ${l.firstName}, I'm Arnel. We meet ${onDay(l)}.`,
     '',
     plain(p1),
     '',
@@ -455,9 +488,8 @@ export function email2(l: SequenceLead): RenderedEmail {
 
 export function email3(l: SequenceLead): RenderedEmail {
   const c = CASES[l.vertical];
-  const day = esc(l.callDay);
-  const intro = `Hi ${esc(l.firstName)}, before ${day}, here's one client's story from start to finish.`;
-  const close = `On ${day} I'll show you the same view for ${esc(l.site)}: where it stands today and what I'd do first.`;
+  const intro = `Hi ${esc(l.firstName)}, ${esc(beforeDay(l))}, here's one client's story from start to finish.`;
+  const close = `${esc(capital(onDay(l)))} I'll show you the same view for ${esc(l.site)}: where it stands today and what I'd do first.`;
   const chip = row(`<table role="presentation" cellpadding="0" cellspacing="0" style="background:${TINT};border-radius:20px;"><tr>
       <td valign="middle" style="padding:6px 0 6px 6px;"><img src="${IMG}${c.chip.icon}" width="28" height="28" alt="" style="display:block;border:0;border-radius:14px;"></td>
       <td valign="middle" style="padding:6px 16px 6px 10px;font-family:${BODY_F};font-size:14px;line-height:18px;color:${INK};font-weight:500;">${c.chip.name} <span style="color:${MUTED};font-weight:400;">&middot; ${c.chip.what}</span></td></tr></table>`, '0 52px 20px');
@@ -504,7 +536,7 @@ export function email4(l: SequenceLead): RenderedEmail {
   const preheader = 'Three clients on what it is like to work with us.';
   const [lead, ...rest] = quotesFor(l.vertical);
   const intro = `Hi ${esc(l.firstName)}, before we meet, here's what three clients said about working with us. Their words, not mine.`;
-  const close = `See you on ${esc(l.callDay)} at ${esc(l.callTime)} ${esc(zone(l))}.`;
+  const close = `See you ${esc(onDay(l))} at ${esc(l.callTime)} ${esc(zone(l))}.`;
   const result = lead.result
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px;background:#2D2568;border-radius:12px;"><tr><td style="padding:12px 16px;">
         ${text(`<span style="font-family:${HEAD_F};font-size:22px;color:#FFFFFF;letter-spacing:-0.5px;">${lead.result[0]}</span>&nbsp;&nbsp;${lead.result[1]}`, 13, 22, STAGE_TXT)}</td></tr></table>`

@@ -5,10 +5,20 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { leadFor, planFor, toLeadBooking, verticalOf, type LeadBooking } from '../booked-call-sequence';
-import { SEQUENCE_EMAILS, quotesFor } from '../booked-call-sequence-emails';
+import {
+  idempotencyKeyFor,
+  leadFor,
+  planFor,
+  runSequence,
+  toLeadBooking,
+  verticalOf,
+  type LeadBooking,
+  type SequenceSentStore,
+} from '../booked-call-sequence';
+import { SEQUENCE_EMAILS, quotesFor, type RenderedEmail } from '../booked-call-sequence-emails';
+import { emailTemplate, PAID_ADS_SENTENCES } from '../booked-call-email';
 
 // The first Meta lead: booked Tue 3 Nov 15:51 Los Angeles, call Sat 14 Nov 09:30.
 const josh: LeadBooking = {
@@ -31,14 +41,136 @@ test('a booking made before the switch-on starts its plan at the switch-on', () 
   assert.equal(la(plan[0].sendAt), 'Thu 5, 09:00');
 });
 
-test('a call tomorrow gets only the one-hour reminder', () => {
-  const b = { ...josh, bookedAt: '2026-11-13T20:00:00Z' };
-  assert.deepEqual(planFor(b, new Date(b.bookedAt)).map((s) => s.n), [6]);
+test('a call tomorrow still gets all three nurture emails, spread over the waking afternoon', () => {
+  const b = { ...josh, bookedAt: '2026-11-13T20:00:00Z' }; // Fri 12:00 for Sat 09:30
+  assert.deepEqual(planFor(b, new Date(b.bookedAt)).map((s) => `${s.n} ${la(s.sendAt)}`), [
+    '2 Fri 13, 14:00', '3 Fri 13, 16:30', '4 Fri 13, 19:00', '6 Sat 14, 08:30',
+  ]);
+  const email4 = planFor(b, new Date(b.bookedAt)).find((s) => s.n === 4)!;
+  assert.equal(la(email4.until), 'Fri 13, 20:00', 'email 4 window must close at 20:00 local, never past midnight');
 });
 
-test('a call three days out gets who-you-are-meeting and both reminders', () => {
-  const b = { ...josh, bookedAt: '2026-11-11T16:00:00Z' };
-  assert.deepEqual(planFor(b, new Date(b.bookedAt)).map((s) => s.n), [2, 5, 6]);
+test('a weekend booking for Monday morning still gets all three nurture emails', () => {
+  const weekend: LeadBooking = {
+    ...josh,
+    bookedAt: '2026-11-14T18:00:00Z', // Sat 10:00 LA
+    startTime: '2026-11-16T17:30:00Z', // Mon 09:30 LA
+  };
+  const plan = planFor(weekend, new Date(weekend.bookedAt));
+  assert.deepEqual(plan.map((s) => s.n), [2, 3, 4, 5, 6]);
+  for (const s of plan.filter((p) => p.n <= 4)) {
+    assert.ok(s.until > s.sendAt);
+  }
+});
+
+test('a call three days out spreads 2, 3 and 4 before the day-before reminder', () => {
+  const b = { ...josh, bookedAt: '2026-11-11T16:00:00Z' }; // Wed 08:00 for Sat 09:30
+  assert.deepEqual(planFor(b, new Date(b.bookedAt)).map((s) => `${s.n} ${la(s.sendAt)}`), [
+    '2 Wed 11, 10:00', '3 Thu 12, 09:00', '4 Thu 12, 19:00', '5 Fri 13, 09:30', '6 Sat 14, 08:30',
+  ]);
+});
+
+test('a call three hours out gets the one-hour reminder only, and one six hours out gets email 2 as well', () => {
+  const three = { ...josh, bookedAt: '2026-11-14T14:30:00Z' }; // Sat 06:30 for 09:30
+  assert.deepEqual(planFor(three, new Date(three.bookedAt)).map((s) => s.n), [6]);
+  const six = { ...josh, startTime: '2026-11-14T23:00:00Z', bookedAt: '2026-11-14T17:00:00Z' }; // Sat 09:00 for 15:00
+  assert.deepEqual(planFor(six, new Date(six.bookedAt)).map((s) => `${s.n} ${la(s.sendAt)}`), ['2 Sat 14, 11:00', '6 Sat 14, 14:00']);
+});
+
+test('at any booking lead time, nurture stays 08:00-19:00, windows close <= 20:00 same day, and nothing overlaps', () => {
+  const partsLA = (d: Date) => {
+    const p = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23',
+    }).formatToParts(d);
+    const get = (t: string) => Number(p.find((x) => x.type === t)?.value ?? 0);
+    return { y: get('year'), m: get('month'), d: get('day'), h: get('hour'), min: get('minute') };
+  };
+  for (let ahead = 3; ahead <= 24 * 12; ahead += 1) {
+    const b = { ...josh, bookedAt: new Date(new Date(josh.startTime).getTime() - ahead * 3_600_000).toISOString() };
+    const plan = planFor(b, new Date(b.bookedAt));
+    const times = [new Date(b.bookedAt), ...plan.map((s) => s.sendAt)];
+    for (let i = 1; i < times.length; i++) {
+      assert.ok(times[i].getTime() - times[i - 1].getTime() >= 2 * 3_600_000 - 1, `${ahead}h ahead: emails closer than 2h`);
+    }
+    for (let i = 0; i < plan.length; i++) {
+      assert.ok(plan[i].until > plan[i].sendAt, `${ahead}h ahead: empty window for ${plan[i].n}`);
+      if (plan[i + 1]) assert.ok(plan[i].until < plan[i + 1].sendAt, `${ahead}h ahead: overlapping windows for ${plan[i].n}`);
+      if (plan[i].n <= 4) {
+        const s = partsLA(plan[i].sendAt);
+        const u = partsLA(plan[i].until);
+        assert.ok(s.h >= 8 && s.h <= 19, `${ahead}h ahead: email ${plan[i].n} sendAt at ${s.h}:${s.min}`);
+        assert.equal(`${u.y}-${u.m}-${u.d}`, `${s.y}-${s.m}-${s.d}`, `${ahead}h ahead: email ${plan[i].n} until crossed midnight`);
+        assert.ok(u.h < 20 || (u.h === 20 && u.min === 0), `${ahead}h ahead: email ${plan[i].n} until past 20:00 (${u.h}:${u.min})`);
+      }
+    }
+  }
+});
+
+test('an email sent on the call day or the day before says today or tomorrow, never "on Saturday"', () => {
+  const sameDay = leadFor(josh, new Date('2026-11-14T15:00:00Z'))!; // Sat 07:00 LA
+  const dayBefore = leadFor(josh, new Date('2026-11-13T22:00:00Z'))!; // Fri 14:00 LA
+  assert.equal(SEQUENCE_EMAILS[2](sameDay).subject, "Who you're meeting today");
+  assert.equal(SEQUENCE_EMAILS[2](dayBefore).subject, "Who you're meeting tomorrow");
+  assert.match(SEQUENCE_EMAILS[3](sameDay).text, /Josh, before our call, here's/);
+  assert.match(SEQUENCE_EMAILS[4](dayBefore).text, /See you tomorrow at 09:30/);
+  assert.equal(SEQUENCE_EMAILS[2](leadFor(josh, new Date(josh.bookedAt))!).subject, "Who you're meeting on Saturday");
+});
+
+test('runSequence anchors callIs and rendered copy to step.sendAt across midnight and skips already-sent keys via sentStore', async () => {
+  // Email 5 for josh runs Fri 13 09:30 LA to Sat 14 05:30 LA (crosses midnight LA at 08:00 UTC).
+  // Checking lead.callIs directly AND rendering callIs-sensitive copy (email2) guarantees that
+  // reverting runSequence to leadFor(b, now) fails immediately (now flips callIs from 'tomorrow' to 'today').
+  const rendered: Array<{ tick: string; key: string; callIs: string; subject: string; email: RenderedEmail }> = [];
+  const beforeMidnight = new Date('2026-11-14T07:50:00Z'); // Fri 23:50 LA (call is tomorrow)
+  const afterMidnight = new Date('2026-11-14T08:10:00Z');  // Sat 00:10 LA (call is today on tick clock!)
+
+  const emptyStore: SequenceSentStore = { has: async () => false, mark: async () => {} };
+  for (const [label, tick] of [['before', beforeMidnight], ['after', afterMidnight]] as const) {
+    await runSequence(tick, {
+      live: true,
+      since: null,
+      fetchBookings: async () => [josh],
+      sentStore: emptyStore,
+      sendEmail: async (b, n, lead) => {
+        rendered.push({
+          tick: label,
+          key: idempotencyKeyFor(b.uid, n),
+          callIs: lead.callIs,
+          subject: SEQUENCE_EMAILS[2](lead).subject,
+          email: SEQUENCE_EMAILS[n](lead),
+        });
+        return false; // simulate transient error so both ticks render
+      },
+    });
+  }
+  assert.equal(rendered.length, 2);
+  assert.equal(rendered[0].key, rendered[1].key);
+  assert.equal(rendered[0].callIs, 'tomorrow');
+  assert.equal(rendered[1].callIs, 'tomorrow', 'post-midnight retry must stay anchored to step.sendAt, not tick now');
+  assert.equal(rendered[0].subject, rendered[1].subject);
+  assert.equal(rendered[0].email.subject, rendered[1].email.subject);
+  assert.equal(rendered[0].email.html, rendered[1].email.html);
+  assert.equal(rendered[0].email.text, rendered[1].email.text);
+
+  // Now verify sentStore prevents duplicate Resend POSTs across ticks in the same window.
+  const sentKeys = new Set<string>();
+  const store: SequenceSentStore = {
+    has: async (k) => sentKeys.has(k),
+    mark: async (k) => { sentKeys.add(k); },
+  };
+  let calls = 0;
+  const first = await runSequence(beforeMidnight, {
+    live: true, since: null, fetchBookings: async () => [josh], sentStore: store,
+    sendEmail: async () => { calls++; return true; },
+  });
+  const second = await runSequence(afterMidnight, {
+    live: true, since: null, fetchBookings: async () => [josh], sentStore: store,
+    sendEmail: async () => { calls++; return true; },
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(first.sent, ['u1#5']);
+  assert.deepEqual(second.sent, []);
+  assert.deepEqual(second.alreadySent, ['u1#5']);
 });
 
 test('a moved call gets the reminders only', () => {
@@ -105,12 +237,40 @@ test('only accepted intro calls from outside LoudFace come back from Cal.com as 
   assert.equal(toLeadBooking({ ...cal, attendees: [{ name: 'Test (ignore)', email: 'a@b.com' }] }), null);
 });
 
-test('email 1: ad leads get Jordan\'s quote without the paid-ads comparison, everyone else the full quote', async () => {
-  const { emailTemplate, PAID_ADS_SENTENCES } = await import('../booked-call-email');
+test('no pre-call email or public ai-instructions page mentions Trustpilot or Sarig Reichert', () => {
+  const lead = leadFor(josh)!;
+  for (const vertical of ['legal', 'saas', 'info', 'site'] as const) {
+    for (const make of Object.values(SEQUENCE_EMAILS)) {
+      const e = make({ ...lead, vertical });
+      const blob = `${e.subject}\n${e.preheader}\n${e.html}\n${e.text}`;
+      assert.doesNotMatch(blob, /trustpilot/i, `Trustpilot found in ${vertical} ${e.subject}`);
+      assert.doesNotMatch(blob, /sarig\s+reichert/i, `Sarig Reichert found in ${vertical} ${e.subject}`);
+      assert.doesNotMatch(blob, /exceeded expectations/i, `Flagged Trustpilot review text in ${vertical} ${e.subject}`);
+    }
+  }
+  for (const fromAd of [false, true]) {
+    const html = emailTemplate(fromAd);
+    assert.doesNotMatch(html, /trustpilot/i);
+    assert.doesNotMatch(html, /sarig\s+reichert/i);
+  }
+  assert.equal(existsSync(join(process.cwd(), 'public/email/precall/icon-trustpilot.png')), false);
+  const aiInstructions = readFileSync(join(process.cwd(), 'src/data/content/ai-instructions-v11.json'), 'utf8');
+  assert.doesNotMatch(aiInstructions, /trustpilot/i);
+});
+
+test('email 1 uses the approved 106x Genie, 10.5x TradeMomentum, and 16x Delshad figures with no banned May 2026 baseline', () => {
   const full = emailTemplate(false);
   assert.equal(full.split(PAID_ADS_SENTENCES).length - 1, 1, 'the template must hold the sentence exactly once');
   const ad = emailTemplate(true);
   assert.ok(!ad.includes('paid ads'));
   assert.ok(ad.includes('the first lead from search closed inside a month: $6,000.'));
   assert.equal(full.length - ad.length, PAID_ADS_SENTENCES.length);
+
+  assert.doesNotMatch(full, /May 2026 average/i);
+  assert.doesNotMatch(full, /\b50x\b/);
+  assert.doesNotMatch(full, /\b9\.1x\b/);
+  assert.doesNotMatch(full, /\b14\.9x\b/);
+  assert.match(full, /\b106x\b/);
+  assert.match(full, /\b10\.5x\b/);
+  assert.match(full, /\b16x\b/);
 });

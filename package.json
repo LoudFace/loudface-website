@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "test:unit": "tsx --test 'src/lib/__tests__/*.test.ts' 'src/app/**/*.test.ts'",
     "test:editor": "tsx --test src/lib/__tests__/inline-edit-*.test.ts",
     "test:cms": "tsx --test src/lib/__tests__/cms-retry.test.ts src/lib/__tests__/cms-wiring.test.ts",
     "test:redirects": "tsx --test src/lib/__tests__/host-redirect.test.ts src/lib/__tests__/research-redirects.test.ts",

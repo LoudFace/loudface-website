@@ -3,10 +3,12 @@
 //
 // How it runs: the cron at /api/cron/booked-call-sequence wakes every 15 minutes, reads the
 // upcoming intro-call bookings from Cal.com (CAL_API_KEY), works out each one's plan and sends
-// what is due. Cal.com is the only record: a cancelled call is no longer upcoming, and a moved call
-// comes back as a new booking marked as rescheduled. Nothing is stored here. Each email has a send
-// window shorter than a day, and Resend refuses a repeat of the same Idempotency-Key for 24 hours,
-// so the four or more ticks inside one window send it once.
+// what is due. Cal.com is the booking record: a cancelled call is no longer upcoming, and a moved
+// call comes back as a new booking marked as rescheduled. Sent keys are stored in Redis when
+// REDIS_URL is configured (so a 6–20h window does not re-POST to Resend every 15 minutes), with
+// Resend's 24-hour Idempotency-Key (`booked-call-<n>-<uid>`) as defense-in-depth. Every email's
+// copy is derived from `step.sendAt` (never the cron tick `now`), so retries never drift across
+// midnight under the same Idempotency-Key.
 //
 // BOOKED_CALL_SEQUENCE decides what the cron does: "live" sends, anything else only reports what it
 // would send. BOOKED_CALL_SEQUENCE_SINCE (ISO time of the switch-on) starts the plan of a call
@@ -14,6 +16,8 @@
 
 import { buildParts, companyName } from './booked-call-email';
 import { SEQUENCE_EMAILS, type SequenceEmailNumber, type SequenceLead, type Vertical } from './booked-call-sequence-emails';
+import { getRedis } from './audit/pipeline';
+import { isInternalEmail } from './site-contact';
 
 export type LeadBooking = {
   uid: string;
@@ -35,6 +39,22 @@ export type PlannedEmail = { n: SequenceEmailNumber; sendAt: Date; until: Date }
 
 const HOUR = 3_600_000;
 const NURTURE_HOUR = 9; // 09:00 in the lead's own zone, weekdays only
+// A call booked close in (or over a weekend) spreads its nurture emails at least two hours apart,
+// between 08:00 and 19:00 on the lead's clock, never within two hours of the booking or the next
+// fixed reminder. Nurture retry windows close by 20:00 local the same day so they never send at
+// night or cross midnight.
+const NURTURE_GAP = 2 * HOUR;
+const MORNINGS_FROM_BOOKING = 10 * HOUR;
+const MORNINGS_UNTIL_CALL = 36 * HOUR;
+const DAY_BEFORE_MIN_LEAD = 30 * HOUR;
+const NURTURE_WINDOW = 6 * HOUR;
+const WAKING_FROM = 8;
+const WAKING_UNTIL = 19;
+const WAKING_WINDOW_END = 20;
+const MAX_PLAN_DAYS = 31;
+const NURTURE_EMAILS = [2, 3, 4] as const;
+const SENT_KEY_PREFIX = 'booked-call-seq:sent:';
+const SENT_KEY_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 // ---------- time in the lead's zone ----------
 
@@ -62,7 +82,7 @@ function atZoneTime(y: number, m: number, d: number, hour: number, zone: string)
 function morningSlots(from: Date, to: Date, zone: string): Date[] {
   const slots: Date[] = [];
   const start = zoneParts(from, zone);
-  for (let day = 0; day < 31; day++) {
+  for (let day = 0; day < MAX_PLAN_DAYS; day++) {
     const noon = new Date(Date.UTC(start.y, start.m - 1, start.d + day, 12));
     const slot = atZoneTime(noon.getUTCFullYear(), noon.getUTCMonth() + 1, noon.getUTCDate(), NURTURE_HOUR, zone);
     if (slot > to) break;
@@ -72,43 +92,106 @@ function morningSlots(from: Date, to: Date, zone: string): Date[] {
   return slots;
 }
 
+/** The stretches of `from`..`to` that fall between 08:00 and 19:00 on the lead's clock, any day. */
+function wakingStretches(from: Date, to: Date, zone: string): Array<[Date, Date]> {
+  const stretches: Array<[Date, Date]> = [];
+  const start = zoneParts(from, zone);
+  for (let day = 0; day < MAX_PLAN_DAYS; day++) {
+    const noon = new Date(Date.UTC(start.y, start.m - 1, start.d + day, 12));
+    const [y, m, d] = [noon.getUTCFullYear(), noon.getUTCMonth() + 1, noon.getUTCDate()];
+    const open = atZoneTime(y, m, d, WAKING_FROM, zone);
+    if (open > to) break;
+    const a = new Date(Math.max(open.getTime(), from.getTime()));
+    const b = new Date(Math.min(atZoneTime(y, m, d, WAKING_UNTIL, zone).getTime(), to.getTime()));
+    if (a <= b) stretches.push([a, b]);
+  }
+  return stretches;
+}
+
+/**
+ * Up to `NURTURE_EMAILS.length` moments spread evenly over the waking part of `from`..`to`,
+ * first at the start and last at the end, never closer than NURTURE_GAP in waking time.
+ */
+function spreadSlots(from: Date, to: Date, zone: string): Date[] {
+  const stretches = wakingStretches(from, to, zone);
+  if (!stretches.length) return [];
+  const total = stretches.reduce((sum, [a, b]) => sum + (b.getTime() - a.getTime()), 0);
+  const count = Math.min(NURTURE_EMAILS.length, Math.floor(total / NURTURE_GAP) + 1);
+  const at = (offset: number): Date => {
+    for (const [a, b] of stretches) {
+      const length = b.getTime() - a.getTime();
+      if (offset <= length) return new Date(a.getTime() + offset);
+      offset -= length;
+    }
+    throw new Error(`spreadSlots: offset ${offset}ms past the waking time`);
+  };
+  return Array.from({ length: count }, (_, i) => at(count === 1 ? 0 : (total * i) / (count - 1)));
+}
+
+const zoneOf = (b: LeadBooking): string => b.timeZone || 'UTC';
+
+function callIsAt(startTime: string, sendAt: Date, zone: string): SequenceLead['callIs'] {
+  const s = zoneParts(new Date(startTime), zone);
+  const r = zoneParts(sendAt, zone);
+  const diffDays = Math.round((Date.UTC(s.y, s.m - 1, s.d) - Date.UTC(r.y, r.m - 1, r.d)) / (24 * HOUR));
+  if (diffDays <= 0) return 'today';
+  if (diffDays === 1) return 'tomorrow';
+  return 'later';
+}
+
 // ---------- the plan ----------
 
 /**
  * Which emails a booking gets and when. `armedAt` is when the sequence started for it: the booking
  * time, or the switch-on time for a call booked before the sequence existed.
  *
+ * Fixed moments:
  * - 5 (tomorrow): 24 hours before, when the call was booked at least 30 hours ahead.
  * - 6 (one hour): 60 minutes before, always.
- * - 2, 3, 4: weekday 09:00 slots between 10 hours after booking and 36 hours before the call.
- *   Three slots or more: 2 first, 4 last, 3 in the middle. Two: 2 and 3. One: 2. A rebooked call
- *   skips them; the lead had them for the first booking.
+ * Free moments, for 2, 3 and 4 in that order (a rebooked call skips them; the lead had them already):
+ * - Three or more weekday 09:00 slots between 10 hours after booking and 36 hours before the call:
+ *   2 on the first, 4 on the last, 3 in the middle.
+ * - Fewer: spread evenly between 08:00 and 19:00 on any day, from two hours after booking to two
+ *   hours before the next fixed reminder, at least two hours apart. What does not fit drops from
+ *   the end: 4 first, then 3.
+ * - Every nurture email's retry window closes at min(sendAt + 6h, 20:00 local same day, next - 1m).
  */
 export function planFor(b: LeadBooking, armedAt: Date): PlannedEmail[] {
   const start = new Date(b.startTime);
-  const zone = b.timeZone || 'UTC';
-  const plan: PlannedEmail[] = [];
+  const zone = zoneOf(b);
+  const fixed: PlannedEmail[] = [];
 
-  if (!b.rescheduled) {
-    const slots = morningSlots(new Date(armedAt.getTime() + 10 * HOUR), new Date(start.getTime() - 36 * HOUR), zone);
-    const until = (at: Date) => new Date(at.getTime() + 6 * HOUR);
-    if (slots.length >= 1) plan.push({ n: 2, sendAt: slots[0], until: until(slots[0]) });
-    if (slots.length >= 2) {
-      const mid = slots.length >= 3 ? slots[Math.round((slots.length - 1) / 2)] : slots[1];
-      plan.push({ n: 3, sendAt: mid, until: until(mid) });
-    }
-    if (slots.length >= 3) {
-      const last = slots[slots.length - 1];
-      plan.push({ n: 4, sendAt: last, until: until(last) });
-    }
-  }
-
-  if (start.getTime() - new Date(b.bookedAt).getTime() >= 30 * HOUR) {
+  if (start.getTime() - new Date(b.bookedAt).getTime() >= DAY_BEFORE_MIN_LEAD) {
     const at = new Date(start.getTime() - 24 * HOUR);
-    plan.push({ n: 5, sendAt: at, until: new Date(start.getTime() - 4 * HOUR) });
+    fixed.push({ n: 5, sendAt: at, until: new Date(start.getTime() - 4 * HOUR) });
   }
-  plan.push({ n: 6, sendAt: new Date(start.getTime() - HOUR), until: new Date(start.getTime() - 10 * 60_000) });
-  return plan;
+  fixed.push({ n: 6, sendAt: new Date(start.getTime() - HOUR), until: new Date(start.getTime() - 10 * 60_000) });
+
+  const plan: PlannedEmail[] = [];
+  if (!b.rescheduled) {
+    const mornings = morningSlots(
+      new Date(armedAt.getTime() + MORNINGS_FROM_BOOKING),
+      new Date(start.getTime() - MORNINGS_UNTIL_CALL),
+      zone,
+    );
+    const chosen = mornings.length >= NURTURE_EMAILS.length
+      ? [mornings[0], mornings[Math.round((mornings.length - 1) / 2)], mornings[mornings.length - 1]]
+      : spreadSlots(
+          new Date(armedAt.getTime() + NURTURE_GAP),
+          new Date(fixed[0].sendAt.getTime() - NURTURE_GAP),
+          zone,
+        );
+    for (let i = 0; i < chosen.length; i++) {
+      const sendAt = chosen[i];
+      const next = chosen[i + 1] ?? fixed[0].sendAt;
+      const p = zoneParts(sendAt, zone);
+      const wakingEnd = atZoneTime(p.y, p.m, p.d, WAKING_WINDOW_END, zone);
+      const until = new Date(Math.min(sendAt.getTime() + NURTURE_WINDOW, wakingEnd.getTime(), next.getTime() - 60_000));
+      plan.push({ n: NURTURE_EMAILS[i], sendAt, until });
+    }
+  }
+
+  return [...plan, ...fixed];
 }
 
 export function verticalOf(src?: string): Vertical {
@@ -128,7 +211,11 @@ function siteLabel(b: LeadBooking): string {
   return name === 'your business' ? 'your business' : name;
 }
 
-export function leadFor(b: LeadBooking): SequenceLead | null {
+/**
+ * Build the template inputs for one booking. Pass `sendAt` (the planned `step.sendAt`, never tick
+ * `now`) so relative phrasing ("today", "tomorrow", "on Friday") is deterministic per Idempotency-Key.
+ */
+export function leadFor(b: LeadBooking, sendAt: Date = new Date(b.bookedAt)): SequenceLead | null {
   const parts = buildParts(b.email, b.name, b.startTime, b.timeZone, b.company);
   if (!parts) return null;
   return {
@@ -137,6 +224,7 @@ export function leadFor(b: LeadBooking): SequenceLead | null {
     callDate: parts.call_date,
     callTime: parts.call_time,
     callDay: parts.call_day,
+    callIs: callIsAt(b.startTime, sendAt, zoneOf(b)),
     callMonth: parts.call_month,
     callDaynum: parts.call_daynum,
     tzLabel: parts.tz_label,
@@ -176,7 +264,7 @@ export function toLeadBooking(c: CalBooking): LeadBooking | null {
   const email = guest?.email?.toLowerCase().trim();
   if (!isLead || c.status !== 'accepted' || !email) return null;
   // LoudFace team tests and bookings marked "(ignore)" are never leads.
-  if (email.endsWith('@loudface.co') || /\(ignore\)/i.test(guest?.name ?? '')) return null;
+  if (isInternalEmail(email) || /\(ignore\)/i.test(guest?.name ?? '')) return null;
   const f = c.bookingFieldsResponses ?? {};
   return {
     uid: c.uid,
@@ -210,6 +298,52 @@ async function upcomingBookings(): Promise<LeadBooking[]> {
 const FROM = 'Arnel Bukva <arnel@mail.loudface.co>';
 const REPLY_TO = 'arnel@loudface.co';
 
+export function idempotencyKeyFor(uid: string, n: SequenceEmailNumber): string {
+  return `booked-call-${n}-${uid}`;
+}
+
+export interface SequenceSentStore {
+  has(key: string): Promise<boolean>;
+  mark(key: string): Promise<void>;
+}
+
+/**
+ * Redis-backed sent-key cache so 15-minute cron ticks inside a 6–20h send window do not re-POST
+ * to Resend on every tick. Fails open to Resend's own Idempotency-Key when Redis is unavailable.
+ */
+function createRedisSentStore(): SequenceSentStore {
+  let warnedMissingRedis = false;
+  const checkConfigured = (): boolean => {
+    if (process.env.REDIS_URL) return true;
+    if (!warnedMissingRedis) {
+      warnedMissingRedis = true;
+      console.warn('[booked-call-sequence] REDIS_URL is not set; falling back to Resend Idempotency-Key deduplication');
+    }
+    return false;
+  };
+  return {
+    async has(key: string): Promise<boolean> {
+      if (!checkConfigured()) return false;
+      try {
+        const redis = await getRedis();
+        return (await redis.get(`${SENT_KEY_PREFIX}${key}`)) !== null;
+      } catch (error) {
+        console.warn(`[booked-call-sequence] Redis read failed for ${key}, falling back to Resend idempotency:`, error);
+        return false;
+      }
+    },
+    async mark(key: string): Promise<void> {
+      if (!checkConfigured()) return;
+      try {
+        const redis = await getRedis();
+        await redis.set(`${SENT_KEY_PREFIX}${key}`, '1', { EX: SENT_KEY_TTL_SECONDS });
+      } catch (error) {
+        console.warn(`[booked-call-sequence] Redis write failed for ${key}:`, error);
+      }
+    },
+  };
+}
+
 async function send(b: LeadBooking, n: SequenceEmailNumber, lead: SequenceLead): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return false;
@@ -220,7 +354,7 @@ async function send(b: LeadBooking, n: SequenceEmailNumber, lead: SequenceLead):
   }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `booked-call-${n}-${b.uid}` },
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKeyFor(b.uid, n) },
     body: JSON.stringify({ from: FROM, to: [b.email], reply_to: REPLY_TO, subject: email.subject, html: email.html, text: email.text }),
   });
   if (!res.ok) {
@@ -232,30 +366,54 @@ async function send(b: LeadBooking, n: SequenceEmailNumber, lead: SequenceLead):
   return true;
 }
 
-export type RunReport = { live: boolean; bookings: number; sent: string[]; due: string[]; failed: string[] };
+export type RunReport = { live: boolean; bookings: number; sent: string[]; due: string[]; failed: string[]; alreadySent: string[] };
+
+export type RunSequenceDeps = {
+  live?: boolean;
+  since?: Date | null;
+  fetchBookings?: () => Promise<LeadBooking[]>;
+  sendEmail?: (b: LeadBooking, n: SequenceEmailNumber, lead: SequenceLead) => Promise<boolean>;
+  sentStore?: SequenceSentStore;
+};
 
 /** One cron tick. Sends each email whose moment has come and whose window has not closed. */
-export async function runSequence(now = new Date()): Promise<RunReport> {
-  const live = process.env.BOOKED_CALL_SEQUENCE === 'live';
-  const report: RunReport = { live, bookings: 0, sent: [], due: [], failed: [] };
-  const since = process.env.BOOKED_CALL_SEQUENCE_SINCE ? new Date(process.env.BOOKED_CALL_SEQUENCE_SINCE) : null;
+export async function runSequence(now = new Date(), deps: RunSequenceDeps = {}): Promise<RunReport> {
+  const live = deps.live ?? (process.env.BOOKED_CALL_SEQUENCE === 'live');
+  const report: RunReport = { live, bookings: 0, sent: [], due: [], failed: [], alreadySent: [] };
+  const since = deps.since !== undefined
+    ? deps.since
+    : (process.env.BOOKED_CALL_SEQUENCE_SINCE ? new Date(process.env.BOOKED_CALL_SEQUENCE_SINCE) : null);
+  const fetchBookings = deps.fetchBookings ?? upcomingBookings;
+  const sendEmail = deps.sendEmail ?? send;
+  const sentStore = deps.sentStore ?? createRedisSentStore();
 
-  for (const b of await upcomingBookings()) {
+  for (const b of await fetchBookings()) {
     report.bookings++;
-    const lead = leadFor(b);
-    if (!lead) continue;
     const bookedAt = new Date(b.bookedAt);
     const armedAt = since && since > bookedAt ? since : bookedAt;
     for (const step of planFor(b, armedAt)) {
       if (now < step.sendAt || now > step.until) continue;
+      // Anchor callIs to step.sendAt (not tick `now`) so retries across midnight produce identical payloads.
+      const lead = leadFor(b, step.sendAt);
+      if (!lead) continue;
       const tag = `${b.uid}#${step.n}`;
+      const key = idempotencyKeyFor(b.uid, step.n);
+      if (live && await sentStore.has(key)) {
+        report.alreadySent.push(tag);
+        continue;
+      }
       report.due.push(tag);
       if (!live) continue;
-      const ok = await send(b, step.n, lead).catch((error) => {
+      const ok = await sendEmail(b, step.n, lead).catch((error) => {
         console.error(`[booked-call-sequence] send failed for ${tag}`, error);
         return false;
       });
-      (ok ? report.sent : report.failed).push(tag);
+      if (ok) {
+        await sentStore.mark(key);
+        report.sent.push(tag);
+      } else {
+        report.failed.push(tag);
+      }
     }
   }
   console.log(`[booked-call-sequence] ${live ? 'live' : 'switched off'}: ${report.bookings} upcoming, due ${report.due.join(', ') || 'none'}`);

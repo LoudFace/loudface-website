@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import '../globals.css';
 import '../(proposal)/proposal.css';
-import { countryRequiresConsent } from '@/lib/consent';
+import { ProposalConsentPrompt } from '@/components/proposal/ProposalConsentPrompt';
+import { countryRequiresConsent, readRequestCountry } from '@/lib/consent';
 
 /**
  * (audit-report) layout — the chrome-free surface behind /a/<token>.
@@ -25,15 +26,15 @@ export default async function AuditReportLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const requestHeaders = await headers();
-  const country =
-    requestHeaders.get('cf-ipcountry') ?? requestHeaders.get('x-vercel-ip-country');
+  const consentRequired = countryRequiresConsent(readRequestCountry(requestHeaders));
 
   return (
     <div
       className="proposal-surface font-sans antialiased bg-surface-50 text-surface-950 min-h-screen"
-      data-lf-cr={countryRequiresConsent(country) ? '1' : '0'}
+      data-lf-cr={consentRequired ? '1' : '0'}
     >
       {children}
+      <ProposalConsentPrompt requiresConsent={consentRequired} />
     </div>
   );
 }

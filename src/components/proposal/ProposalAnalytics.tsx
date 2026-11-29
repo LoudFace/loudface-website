@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isTrackingAllowed, subscribeConsent } from '@/lib/consent';
 import { ensurePostHog } from '@/lib/posthog-client';
+import { INTERNAL_VIEWER_COOKIE, type DocumentSurface } from '@/lib/proposal-token';
 
 /**
  * Proposal telemetry. Knowing whether a proposal was opened, how far the reader
@@ -32,7 +34,7 @@ import { ensurePostHog } from '@/lib/posthog-client';
 interface ProposalAnalyticsProps {
   token: string;
   /** Event prefix. Defaults to "proposal". */
-  surface?: 'proposal' | 'audit';
+  surface?: DocumentSurface;
   /** The reader's email, only ever passed once the reader is past the gate. */
   readerEmail?: string;
   /** The reader's name, from preparedFor. */
@@ -68,68 +70,82 @@ export function ProposalAnalytics({
     if (typeof document !== 'undefined') {
       const url = new URL(window.location.href);
       if (url.searchParams.get('internal') === '1') {
-        document.cookie = `lf_internal=1; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax; Secure`;
+        document.cookie = `${INTERNAL_VIEWER_COOKIE}=1; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax; Secure`;
         url.searchParams.delete('internal');
         window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
       }
     }
     const internal =
-      typeof document !== 'undefined' && /(?:^|;\s*)lf_internal=1(?:;|$)/.test(document.cookie);
+      typeof document !== 'undefined' && new RegExp(`(?:^|;\\s*)${INTERNAL_VIEWER_COOKIE}=1(?:;|$)`).test(document.cookie);
 
     const base: Record<string, unknown> = { proposal_token: token, proposal_state: state, surface, internal };
     if (clientName) base.client_name = clientName;
 
-    ensurePostHog().then((posthog) => {
-      if (!posthog || disposed) return;
+    let started = false;
+    const startTracking = () => {
+      if (started || disposed) return;
+      ensurePostHog().then((posthog) => {
+        if (!posthog || disposed || started) return;
+        started = true;
 
-      if (state === 'unlocked' && readerEmail && !internal) {
-        const traits: Record<string, unknown> = { email: readerEmail };
-        if (readerName) traits.name = readerName;
-        if (clientName) traits.company = clientName;
-        posthog.identify(readerEmail, traits);
-      }
+        if (state === 'unlocked' && readerEmail && !internal) {
+          const traits: Record<string, unknown> = { email: readerEmail };
+          if (readerName) traits.name = readerName;
+          if (clientName) traits.company = clientName;
+          posthog.identify(readerEmail, traits);
+        }
 
-      posthog.capture(`${surface}_opened`, base);
-      if (justUnlocked) posthog.capture(`${surface}_unlocked`, base);
-      if (state !== 'unlocked' || typeof IntersectionObserver === 'undefined') return;
+        posthog.capture(`${surface}_opened`, base);
+        if (justUnlocked) posthog.capture(`${surface}_unlocked`, base);
+        if (state !== 'unlocked' || typeof IntersectionObserver === 'undefined') return;
 
-      const seen = new Set<string>();
-      let pricingFired = false;
+        const seen = new Set<string>();
+        let pricingFired = false;
 
-      observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            const element = entry.target as HTMLElement;
-            const name = element.dataset.proposalSection || element.id;
-            if (!name || seen.has(name)) continue;
-            seen.add(name);
-            observer?.unobserve(element);
+        observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              const element = entry.target as HTMLElement;
+              const name = element.dataset.proposalSection || element.id;
+              if (!name || seen.has(name)) continue;
+              seen.add(name);
+              observer?.unobserve(element);
 
-            posthog.capture(`${surface}_section_viewed`, {
-              ...base,
-              section: name,
-              section_type: element.dataset.proposalType ?? 'unknown',
-            });
+              posthog.capture(`${surface}_section_viewed`, {
+                ...base,
+                section: name,
+                section_type: element.dataset.proposalType ?? 'unknown',
+              });
 
-            if (element.dataset.proposalPricing !== undefined && !pricingFired) {
-              pricingFired = true;
-              posthog.capture('proposal_pricing_viewed', { ...base, section: name });
+              if (element.dataset.proposalPricing !== undefined && !pricingFired) {
+                pricingFired = true;
+                posthog.capture('proposal_pricing_viewed', { ...base, section: name });
+              }
             }
-          }
-        },
-        // A third of the block on screen is a read, not a scroll-past.
-        { threshold: 0.34 }
-      );
+          },
+          // A third of the block on screen is a read, not a scroll-past.
+          { threshold: 0.34 }
+        );
 
-      document
-        .querySelectorAll<HTMLElement>('[data-proposal-section]')
-        .forEach((element) => observer?.observe(element));
+        document
+          .querySelectorAll<HTMLElement>('[data-proposal-section]')
+          .forEach((element) => observer?.observe(element));
+      });
+    };
+
+    startTracking();
+
+    // If an EEA/UK/CH reader accepts via ProposalConsentPrompt on this page,
+    // start capturing immediately without waiting for a reload.
+    const unsubscribeConsent = subscribeConsent(() => {
+      if (isTrackingAllowed()) startTracking();
     });
 
     return () => {
       disposed = true;
       observer?.disconnect();
+      unsubscribeConsent();
     };
   }, [token, surface, readerEmail, readerName, clientName, state, justUnlocked]);
 

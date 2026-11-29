@@ -46,6 +46,12 @@ export function isValidProposalToken(value: string | undefined | null): value is
   return typeof value === 'string' && PROPOSAL_TOKEN_PATTERN.test(value);
 }
 
+/** Gated private document surfaces behind /p/<token> and /a/<token>. */
+export type DocumentSurface = 'proposal' | 'audit';
+
+/** First-party cookie marking an internal LoudFace browser (`?internal=1`) on /p/ and /a/ pages. */
+export const INTERNAL_VIEWER_COOKIE = 'lf_internal';
+
 /** The httpOnly cookie that records "this browser passed the gate". */
 export function proposalCookieName(token: string): string {
   return `lf_p_${token}`;

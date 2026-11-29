@@ -11,7 +11,9 @@
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderPageMarkdown } from '../markdown-page';
+
+type RenderPageMarkdown = (typeof import('../markdown-page'))['renderPageMarkdown'];
+let renderPageMarkdown: RenderPageMarkdown;
 
 const realFetch = globalThis.fetch;
 
@@ -37,10 +39,12 @@ after(() => {
 });
 
 describe('renderPageMarkdown', () => {
-  before(() => {
-    // The CMS lookup runs first and must not reach the network in a test.
+  before(async () => {
+    // Seed fallback Sanity env vars before loading sanity.client (transitive import of markdown-page)
+    // so the suite runs cleanly in CI and fresh shells without .env.local.
     process.env.NEXT_PUBLIC_SANITY_PROJECT_ID ??= 'test';
     process.env.NEXT_PUBLIC_SANITY_DATASET ??= 'production';
+    ({ renderPageMarkdown } = await import('../markdown-page'));
   });
 
   it('treats 404 as a page that genuinely does not exist', async () => {

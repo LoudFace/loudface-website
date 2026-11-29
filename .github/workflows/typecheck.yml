@@ -35,40 +35,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # The inline editor's own tests: the sanitiser's attack corpus, and every
-      # value in src/data/content checked against the ids and the writer. Pure
-      # functions over files in the repo, so they need no secrets and no server.
-      - name: Inline editor tests
-        run: npm run test:editor
-
-      # The Sanity retry in src/lib/cms-retry.ts: every retry asks with its own
-      # request tag, because Next replays a failed fetch inside one render.
-      - name: CMS retry tests
-        run: npm run test:cms
-
-      # The vercel.app host redirect at the top of redirects() in next.config.ts:
-      # the production alias 308s to www with path and query; www, preview and
-      # deployment hosts pass through (a match on www would loop the live site).
-      - name: Host redirect tests
-        run: npm run test:redirects
-
-      # Where /api/draft-mode/disable and the /fb/<token> link may send the
-      # browser: only somewhere on this site, compared by origin
-      # (src/lib/same-site-redirect.ts), and every route that redirects to a
-      # value from its URL calls its check. Until 2026-10-10 the draft-mode
-      # exit followed any ?redirect= value off the site.
-      - name: Same-site redirect tests
-        run: npm run test:same-site
-
-      # The /apply page (src/lib/apply-qualify.ts, src/lib/meta-capi.ts): under $100K a month never qualifies,
-      # every band has its label, and the Meta Lead carries hashes and the shared event id only.
-      - name: Apply page tests
-        run: npm run test:apply
-
-      # The /research chart drawer: every chart type draws on every ground at phone to desktop widths, and a broken
-      # spec from the CMS is refused with the field named.
-      - name: Research chart tests
-        run: npm run test:research
+      # Every unit & regression test suite under src/lib/__tests__/ and src/app/**
+      # (inline editor, CMS retry/wiring, redirects, same-site, /apply, Meta CAPI,
+      # booked-call sequence, attribution, AI audit, research charts, careers, etc.).
+      # Single wildcard script so new test files can never be silently orphaned.
+      - name: Unit and regression tests
+        run: npm run test:unit
 
       # The five house rules of the editor that can be checked by reading the
       # repository: the bar behind a Draft Mode gate, getters through markTree,

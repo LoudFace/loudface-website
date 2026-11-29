@@ -110,6 +110,35 @@ export function captureLandingAttribution(nowMs = Date.now()): StoredAttribution
   return merged;
 }
 
+export type CalTracking = Partial<Record<(typeof UTM_KEYS)[number], string>>;
+
+export interface CalUtmPayload {
+  tracking?: Partial<Record<(typeof UTM_KEYS)[number], unknown>>;
+  responses?: Record<string, { value?: unknown }>;
+  metadata?: Record<string, unknown>;
+}
+
+function nonEmptyTrimmed(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/**
+ * Read UTMs from a Cal.com webhook payload.
+ * Cal.com strips top-level embed utm_* params unless hidden custom questions exist,
+ * whereas metadata[utm_*] keys emitted by buildCalBookingConfig() arrive in payload.metadata.
+ */
+export function extractCalWebhookUtm(payload: CalUtmPayload | undefined): CalTracking {
+  const out: CalTracking = {};
+  for (const key of UTM_KEYS) {
+    const val =
+      nonEmptyTrimmed(payload?.tracking?.[key]) ??
+      nonEmptyTrimmed(payload?.responses?.[key]?.value) ??
+      nonEmptyTrimmed(payload?.metadata?.[key]);
+    if (val) out[key] = val;
+  }
+  return out;
+}
+
 export interface CalBookingConfigOptions {
   defaults: {
     utm_source: string;
@@ -156,14 +185,27 @@ export function buildCalBookingConfig(options: CalBookingConfigOptions): Record<
   const cleanSrc = sourceUrl?.trim().slice(0, 200);
   const cleanIp = clientIp?.trim();
 
+  const utmSource = utm.utm_source || defaults.utm_source;
+  const utmMedium = utm.utm_medium || defaults.utm_medium;
+  const utmCampaign = utm.utm_campaign || defaults.utm_campaign;
+  const utmContent = utm.utm_content || defaults.utm_content;
+
+  // Cal.com strips top-level utm_* embed params from webhook payloads unless hidden custom
+  // questions exist, whereas metadata[...] keys are always forwarded in payload.metadata.
+  // Emit both so Cal.com analytics and /api/webhooks/cal both receive intact attribution.
   return {
     layout: CAL_BOOKING_LAYOUT,
     ...(extra ?? {}),
-    utm_source: utm.utm_source || defaults.utm_source,
-    utm_medium: utm.utm_medium || defaults.utm_medium,
-    utm_campaign: utm.utm_campaign || defaults.utm_campaign,
-    utm_content: utm.utm_content || defaults.utm_content,
+    utm_source: utmSource,
+    utm_medium: utmMedium,
+    utm_campaign: utmCampaign,
+    utm_content: utmContent,
     ...(utm.utm_term ? { utm_term: utm.utm_term } : {}),
+    'metadata[utm_source]': utmSource,
+    'metadata[utm_medium]': utmMedium,
+    'metadata[utm_campaign]': utmCampaign,
+    'metadata[utm_content]': utmContent,
+    ...(utm.utm_term ? { 'metadata[utm_term]': utm.utm_term } : {}),
     ...(fbp ? { 'metadata[fbp]': fbp } : {}),
     ...(fbc ? { 'metadata[fbc]': fbc } : {}),
     ...(cleanUa ? { 'metadata[ua]': cleanUa } : {}),

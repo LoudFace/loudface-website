@@ -1,16 +1,19 @@
 import { createHash } from 'node:crypto';
+import { buildScheduleEvent, prepareSchedule } from './meta-approval';
 
 const META_GRAPH_API_VERSION = 'v25.0';
-/** Required by Meta whenever action_source is 'website'. Bookings start from the Cal modal. */
-const EVENT_SOURCE_URL = 'https://www.loudface.co/contact';
 
-type MetaScheduleEvent = {
+export type MetaScheduleEvent = {
   bookingUid: string;
   email: string;
+  phone?: string;
   name?: string;
   eventTime: number;
   fbp?: string;
   fbc?: string;
+  userAgent?: string;
+  clientIp?: string;
+  sourceUrl?: string;
 };
 
 function hashUserData(value: string | undefined): string | undefined {
@@ -35,12 +38,16 @@ function hashName(name: string | undefined): { fn?: string; ln?: string } {
 export async function sendMetaScheduleEvent({
   bookingUid,
   email,
+  phone,
   name,
   eventTime,
   fbp,
   fbc,
+  userAgent,
+  clientIp,
+  sourceUrl,
 }: MetaScheduleEvent): Promise<void> {
-  const matchDataPresence = `fbp_present=${Boolean(fbp)} fbc_present=${Boolean(fbc)}`;
+  const matchDataPresence = `fbp_present=${Boolean(fbp)} fbc_present=${Boolean(fbc)} ph_present=${Boolean(phone)} ip_present=${Boolean(clientIp)}`;
 
   try {
     const pixelId = process.env.META_PIXEL_ID;
@@ -58,31 +65,29 @@ export async function sendMetaScheduleEvent({
       return;
     }
 
-    const endpoint = new URL(
-      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(pixelId)}/events`
-    );
-    endpoint.searchParams.set('access_token', accessToken);
+    const endpoint = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(pixelId)}/events`;
+    const prepared = prepareSchedule({
+      bookingUid,
+      bookedAt: eventTime,
+      email,
+      phone,
+      name,
+      fbp,
+      fbc,
+      userAgent,
+      clientIp,
+      sourceUrl,
+    });
+    const testCode = process.env.META_CAPI_TEST_EVENT_CODE;
 
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        data: [
-          {
-            event_name: 'Schedule',
-            event_time: Math.floor(eventTime),
-            event_id: `cal_booking_${bookingUid}`,
-            action_source: 'website',
-            event_source_url: EVENT_SOURCE_URL,
-            user_data: {
-              em: hashUserData(email),
-              ...hashName(name),
-              ...(fbp ? { fbp } : {}),
-              ...(fbc ? { fbc } : {}),
-            },
-          },
-        ],
-      }),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(buildScheduleEvent(prepared, testCode)),
+      signal: AbortSignal.timeout(10000),
     });
 
     const responseText = await response.text();

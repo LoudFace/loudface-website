@@ -14,8 +14,7 @@ import { Footer } from "@/components/Footer";
 import { fetchFooterData } from "@/lib/cms-data";
 import { PostHogProvider } from "@/components/PostHogProvider";
 import { ConsentManager } from "@/components/ConsentManager";
-import { countryRequiresConsent, POSTHOG_DISTINCT_ID_COOKIE } from "@/lib/consent";
-import { SanityLive } from "@/lib/sanity.live";
+import { countryRequiresConsent, POSTHOG_DISTINCT_ID_COOKIE, readRequestCountry } from "@/lib/consent";
 import { getConsentContent, getNavContent } from "@/lib/content-utils";
 import { isV11Route, isV3PreviewRoute } from "@/lib/v11-routes";
 import { getNavV11Data } from "../home-v11/nav-data";
@@ -45,8 +44,7 @@ export default async function SiteLayout({
   // first-party ID so posthog-js uses the same visitor as server experiments.
   const [requestHeaders, requestCookies] = await Promise.all([headers(), cookies()]);
   const pathname = requestHeaders.get("x-pathname") ?? "/";
-  const country = requestHeaders.get("cf-ipcountry") ?? requestHeaders.get("x-vercel-ip-country");
-  const consentRequired = countryRequiresConsent(country);
+  const consentRequired = countryRequiresConsent(readRequestCountry(requestHeaders));
   const postHogDistinctId = requestCookies.get(POSTHOG_DISTINCT_ID_COOKIE)?.value;
 
   // Every v11 page renders FooterV11 itself, so the shared footer (and its CMS fetch) is only for the old review
@@ -186,12 +184,6 @@ export default async function SiteLayout({
 
         {/* Cal.com booking modal handler; it also loads Cal.com, lazily */}
         <CalHandler />
-
-        {/* Sanity Live — ALWAYS mounted. Establishes the EventSource to the
-            Content Lake so subscribed sanityFetch queries auto-refresh when
-            content changes in Studio. Also what powers the initial Presentation
-            iframe comlink handshake (before draft mode is even toggled on). */}
-        <SanityLive />
 
         {/* Sanity Visual Editing — only mounted when Next.js draft mode is on.
             Renders the click-to-edit overlay + the "Viewing as draft" toolbar.
