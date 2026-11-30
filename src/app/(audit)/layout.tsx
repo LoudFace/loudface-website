@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { PostHogProvider } from '@/components/PostHogProvider';
 import { CalHandler } from '@/components/CalHandler';
-import { countryRequiresConsent } from '@/lib/consent';
+import { countryRequiresConsent, POSTHOG_MEMORY_MODE, readRequestCountry } from '@/lib/consent';
 import { SiteHeader } from '@/components/SiteChrome';
 import { getNavContent } from '@/lib/content-utils';
 import { getNavV11Data } from '../home-v11/nav-data';
@@ -42,22 +42,23 @@ export default async function AuditLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Consent region flag (data-lf-cr) — read by posthog-client's consent gate.
-  // Without it the gate assumes opt-in and PostHog would stay off for every
-  // /audit visitor, including the US ones. There's deliberately no consent
-  // banner in the audit tool: opt-in-region visitors simply go untracked
-  // here, which is the safe direction. The wrapper carries the same type
-  // classes as the (site) layout's, so the header renders the same.
+  // Consent region flag (data-lf-cr) + cookieless memory-only fallback
+  // (data-lf-ph-mode="memory") so /audit and /audit/[id] funnel/CTA engagement
+  // stays measurable for EEA/UK/CH visitors without a cookie banner or any
+  // device cookies/localStorage.
   const requestHeaders = await headers();
-  const country = requestHeaders.get('cf-ipcountry') ?? requestHeaders.get('x-vercel-ip-country');
-  const consentRequired = countryRequiresConsent(country);
+  const consentRequired = countryRequiresConsent(readRequestCountry(requestHeaders));
 
   // The v11 menus, built as in (site)/layout (home-v11/nav-data.ts).
   const [navContent, navV11] = await Promise.all([getNavContent(), getNavV11Data()]);
 
   return (
     <PostHogProvider>
-      <div className="font-sans antialiased overflow-x-clip" data-lf-cr={consentRequired ? '1' : '0'}>
+      <div
+        className="font-sans antialiased overflow-x-clip"
+        data-lf-cr={consentRequired ? '1' : '0'}
+        data-lf-ph-mode={POSTHOG_MEMORY_MODE}
+      >
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>

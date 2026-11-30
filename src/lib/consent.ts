@@ -4,10 +4,9 @@
  *
  * Model:
  * - EEA/UK/CH visitors: opt-in. Nothing loads until they accept the banner.
- * - Everywhere else: opt-out. Tracking loads by default (US disclosure
- *   standard), but a stored "denied" choice or a Global Privacy Control
- *   signal is honored.
- * - Unknown region (no geo header, e.g. local dev): treated as opt-in.
+ * - Everywhere else (and missing/unknown geo headers such as corporate VPNs
+ *   or proxies): opt-out. Tracking loads by default (US disclosure standard),
+ *   but a stored "denied" choice or a Global Privacy Control signal is honored.
  *
  * The region verdict is computed server-side in the route-group layouts
  * (cf-ipcountry / x-vercel-ip-country) and exposed to client code as a
@@ -22,6 +21,11 @@ export const CONSENT_COOKIE = 'lf_consent';
 export const POSTHOG_DISTINCT_ID_COOKIE = 'lf_did';
 /** Fired on window whenever the stored choice changes. detail: { value } */
 export const CONSENT_EVENT = 'lf-consent-change';
+/** DOM attribute opting a surface (e.g. /audit) into cookieless memory-only PostHog when unconsented. */
+export const POSTHOG_MODE_ATTR = 'data-lf-ph-mode';
+export const POSTHOG_MEMORY_MODE = 'memory';
+
+export type PostHogPersistenceMode = 'default' | 'memory' | 'disabled';
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 12 months, then we re-ask
 
@@ -37,44 +41,33 @@ export function readRequestCountry(headers: Pick<Headers, 'get'>): string | unde
   return headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country') ?? undefined;
 }
 
-/** Server-safe. Unknown/missing country → true (block until told otherwise). */
+/**
+ * Server-safe. True only for known EEA/UK/CH country codes; missing or unknown
+ * ('XX'/'T1') geo headers fail open so non-EEA corporate-VPN/proxy buyers are
+ * not misclassified as EEA opt-in.
+ */
 export function countryRequiresConsent(country: string | null | undefined): boolean {
-  if (!country || country.length !== 2) return true;
-  const code = country.toUpperCase();
-  // Cloudflare's special values: XX = unknown location, T1 = Tor network.
-  // Either could be an EEA visitor, so both fail closed.
-  if (code === 'XX' || code === 'T1') return true;
-  return CONSENT_COUNTRIES.has(code);
+  if (!country || country.length !== 2) return false;
+  return CONSENT_COUNTRIES.has(country.toUpperCase());
 }
 
 /**
- * Server equivalent of isTrackingAllowed(). Explicit consent cookie wins first;
- * otherwise an active Sec-GPC signal blocks tracking; otherwise the shared
- * country policy supplies the default.
+ * Pure policy decision for client-side PostHog initialization:
+ * - 'default': tracking is allowed (cookies/localStorage permitted)
+ * - 'memory': opt-in region with no choice yet on a cookieless-enabled surface (/audit) —
+ *   zero cookies or localStorage written, while still honoring explicit denial or GPC
+ * - 'disabled': do not initialize PostHog
  */
-export function isTrackingAllowedServer(
-  cookieValue: string | null | undefined,
-  country: string | null | undefined,
-  secGpc?: boolean,
-): boolean {
-  if (cookieValue === 'granted') return true;
-  if (cookieValue === 'denied') return false;
-  if (secGpc) return false;
-  return !countryRequiresConsent(country);
-}
-
-/** Subscribe to consent changes in this tab (CONSENT_EVENT) and other tabs (storage mirror). */
-export function subscribeConsent(onChange: () => void): () => void {
-  if (typeof window === 'undefined') return () => {};
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === CONSENT_COOKIE) onChange();
-  };
-  window.addEventListener(CONSENT_EVENT, onChange);
-  window.addEventListener('storage', onStorage);
-  return () => {
-    window.removeEventListener(CONSENT_EVENT, onChange);
-    window.removeEventListener('storage', onStorage);
-  };
+export function resolvePostHogMode(input: {
+  storedConsent: ConsentValue | null;
+  gpc: boolean;
+  regionRequiresConsent: boolean;
+  allowMemoryOnly: boolean;
+}): PostHogPersistenceMode {
+  if (input.storedConsent === 'granted') return 'default';
+  if (input.storedConsent === 'denied' || input.gpc) return 'disabled';
+  if (!input.regionRequiresConsent) return 'default';
+  return input.allowMemoryOnly ? 'memory' : 'disabled';
 }
 
 export function getStoredConsent(): ConsentValue | null {
@@ -113,13 +106,17 @@ export function regionRequiresConsent(): boolean {
 }
 
 /**
- * The one question every tracker asks before loading.
+ * The one question every cookie-backed tracker asks before loading.
  * Explicit choice wins; otherwise GPC blocks; otherwise the region default.
  */
 export function isTrackingAllowed(): boolean {
   if (typeof window === 'undefined') return false;
-  const stored = getStoredConsent();
-  if (stored) return stored === 'granted';
-  if (hasGPCSignal()) return false;
-  return !regionRequiresConsent();
+  return (
+    resolvePostHogMode({
+      storedConsent: getStoredConsent(),
+      gpc: hasGPCSignal(),
+      regionRequiresConsent: regionRequiresConsent(),
+      allowMemoryOnly: false,
+    }) === 'default'
+  );
 }

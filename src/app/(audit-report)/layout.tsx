@@ -1,9 +1,6 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
 import '../globals.css';
 import '../(proposal)/proposal.css';
-import { ProposalConsentPrompt } from '@/components/proposal/ProposalConsentPrompt';
-import { countryRequiresConsent, readRequestCountry } from '@/lib/consent';
 
 /**
  * (audit-report) layout — the chrome-free surface behind /a/<token>.
@@ -11,7 +8,8 @@ import { countryRequiresConsent, readRequestCountry } from '@/lib/consent';
  * Deliberately the same surface as a proposal: it reuses proposal.css, which
  * carries the print rules. Clients forward these as PDFs, so Cmd+P is a real
  * output format and the audit gets it for free rather than growing a second,
- * drifting copy of the same rules.
+ * drifting copy of the same rules. Reading telemetry runs through a cookieless
+ * first-party server beacon (/a/<token>/telemetry) with no cookie popup.
  *
  * The route group is not part of the URL — (audit-report)/a/[token] serves
  * /a/<token>. It is a separate group from (audit), which serves the automated
@@ -22,19 +20,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AuditReportLayout({
+export default function AuditReportLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const requestHeaders = await headers();
-  const consentRequired = countryRequiresConsent(readRequestCountry(requestHeaders));
-
   return (
-    <div
-      className="proposal-surface font-sans antialiased bg-surface-50 text-surface-950 min-h-screen"
-      data-lf-cr={consentRequired ? '1' : '0'}
-    >
+    <div className="proposal-surface font-sans antialiased bg-surface-50 text-surface-950 min-h-screen">
       {children}
-      <ProposalConsentPrompt requiresConsent={consentRequired} />
     </div>
   );
 }

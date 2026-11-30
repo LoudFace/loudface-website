@@ -4,9 +4,11 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ServerPostHogLike } from '../audit/lead-delivery';
 import { processPrivateDocUnlock } from '../private-doc-unlock';
+import { parseProposalTelemetryBody, processProposalTelemetry } from '../proposal-telemetry';
 import {
   buildDocumentUnlockBlocks,
   notifySlackOfDocumentUnlock,
@@ -180,10 +182,134 @@ describe('Private proposal & audit unlock telemetry and IP rate-limit key', () =
     }
   });
 
-  it('mounts ProposalConsentPrompt on both private layouts so EEA/UK/CH readers can opt in', () => {
+  it('removes ProposalConsentPrompt from private layouts and uses cookieless server telemetry instead', () => {
+    assert.equal(existsSync(join(ROOT, 'src/components/proposal/ProposalConsentPrompt.tsx')), false);
     for (const rel of ['src/app/(proposal)/layout.tsx', 'src/app/(audit-report)/layout.tsx']) {
       const src = readFileSync(join(ROOT, rel), 'utf8');
-      assert.match(src, /<ProposalConsentPrompt\b/, `${rel} must mount ProposalConsentPrompt`);
+      assert.doesNotMatch(src, /ProposalConsentPrompt/, `${rel} must not mount ProposalConsentPrompt`);
+    }
+
+    const analyticsSrc = readFileSync(join(ROOT, 'src/components/proposal/ProposalAnalytics.tsx'), 'utf8');
+    assert.doesNotMatch(analyticsSrc, /posthog-client|from ['"]@\/lib\/consent['"]/);
+    assert.match(analyticsSrc, /\/telemetry/);
+  });
+
+  it('authorizes cookieless proposal/audit server telemetry by access cookie, honors lf_internal=1, and forwards events to server PostHog', async () => {
+    assert.equal(parseProposalTelemetryBody(null), null);
+    assert.equal(parseProposalTelemetryBody({ state: 'unlocked', events: [] }), null);
+    assert.equal(parseProposalTelemetryBody({ state: 'unlocked', events: [{ kind: 'section_viewed', section: '   ' }] }), null);
+
+    const identified: Array<{ distinctId: string; properties?: Record<string, unknown> }> = [];
+    const captured: Array<{ distinctId: string; event: string; properties?: Record<string, unknown> }> = [];
+    let shutdownCalls = 0;
+    const fakePostHog: ServerPostHogLike = {
+      identify: (args) => identified.push(args),
+      capture: (args) => captured.push(args),
+      shutdown: async () => { shutdownCalls += 1; },
+    };
+
+    let metaReads = 0;
+    const baseConfig = (overrides: Partial<Parameters<typeof processProposalTelemetry>[0]> = {}) => ({
+      surface: 'proposal' as const,
+      token: VALID_TOKEN,
+      body: {
+        state: 'unlocked',
+        events: [
+          { kind: 'opened' },
+          { kind: 'unlocked' },
+          { kind: 'section_viewed', section: 'pricing', sectionType: 'pricingTiersSection' },
+          { kind: 'pricing_viewed', section: 'pricing' },
+        ],
+      },
+      accessCookieValue: 'v1.valid',
+      internalCookieValue: undefined,
+      isLive: () => true,
+      verifyCookie: (val: string | undefined) => val === 'v1.valid',
+      fetchGate: async () => ({ accessCode: 'ABCD-2345', validUntil: '2027-06-01', status: 'sent' as const }),
+      fetchMetadata: async () => {
+        metaReads += 1;
+        return { clientName: 'Acme EU', preparedFor: ['Anna'], readerEmail: 'Anna@Acme.eu' };
+      },
+      getPostHog: () => fakePostHog,
+      ...overrides,
+    });
+
+    // 1. Unlocked proposal with valid access cookie -> identifies reader and captures all 4 events.
+    const ok = await processProposalTelemetry(baseConfig());
+    assert.deepEqual(ok, { ok: true, status: 204, skippedInternal: false, captured: 4 });
+    assert.equal(metaReads, 1);
+    assert.equal(shutdownCalls, 1);
+    assert.deepEqual(identified, [
+      { distinctId: 'anna@acme.eu', properties: { email: 'anna@acme.eu', name: 'Anna', company: 'Acme EU' } },
+    ]);
+    assert.deepEqual(captured.map((e) => e.event), [
+      'proposal_opened',
+      'proposal_unlocked',
+      'proposal_section_viewed',
+      'proposal_pricing_viewed',
+    ]);
+
+    // 2. Missing/invalid access cookie attempting unlocked telemetry -> 403, zero metadata reads.
+    identified.length = 0;
+    captured.length = 0;
+    const unauth = await processProposalTelemetry(baseConfig({ accessCookieValue: undefined }));
+    assert.equal(unauth.ok, false);
+    if (!unauth.ok) assert.equal(unauth.status, 403);
+    assert.equal(metaReads, 1, 'unauthenticated beacon must never read private metadata');
+    assert.equal(captured.length, 0);
+
+    // 3. Locked page open without access cookie -> succeeds without reading private metadata.
+    const lockedOpen = await processProposalTelemetry(
+      baseConfig({
+        surface: 'audit',
+        accessCookieValue: undefined,
+        body: { state: 'locked', events: [{ kind: 'opened' }] },
+      }),
+    );
+    assert.deepEqual(lockedOpen, { ok: true, status: 204, skippedInternal: false, captured: 1 });
+    assert.equal(metaReads, 1, 'locked open must never fetch private metadata');
+    assert.equal(identified.length, 0);
+    assert.equal(captured[0]?.event, 'audit_opened');
+    assert.equal('client_name' in (captured[0]?.properties ?? {}), false);
+
+    // 4. Internal LoudFace browser (lf_internal=1) -> suppressed before Sanity or PostHog.
+    captured.length = 0;
+    let gateCalledForInternal = false;
+    const internal = await processProposalTelemetry(
+      baseConfig({
+        internalCookieValue: '1',
+        fetchGate: async () => {
+          gateCalledForInternal = true;
+          return null;
+        },
+      }),
+    );
+    assert.deepEqual(internal, { ok: true, status: 204, skippedInternal: true, captured: 0 });
+    assert.equal(gateCalledForInternal, false);
+    assert.equal(captured.length, 0);
+
+    // 5. Invalid token or non-live document -> 404.
+    const badToken = await processProposalTelemetry(baseConfig({ token: 'short' }));
+    assert.equal(badToken.ok, false);
+    if (!badToken.ok) assert.equal(badToken.status, 404);
+
+    // 6. Server PostHog failure fails loud with 502 instead of hiding behind 204.
+    const prevErr = console.error;
+    console.error = () => {};
+    try {
+      const brokenPh = await processProposalTelemetry(
+        baseConfig({
+          getPostHog: () => ({
+            identify: () => {},
+            capture: () => {},
+            shutdown: async () => { throw new Error('posthog down'); },
+          }),
+        }),
+      );
+      assert.equal(brokenPh.ok, false);
+      if (!brokenPh.ok) assert.equal(brokenPh.status, 502);
+    } finally {
+      console.error = prevErr;
     }
   });
 });

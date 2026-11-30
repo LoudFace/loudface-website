@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   checkAuditRateLimit,
   createMemoryRateLimiter,
@@ -7,6 +8,7 @@ import {
   PER_IP_LIMIT,
   PER_IP_WINDOW,
 } from '../audit/rate-limit';
+import { cleanDomain, normalizeAuditUrl } from '../audit/extract-brand';
 import { getAuditRecord, setAuditRecord } from '../audit/pipeline';
 import type { AuditRecord } from '../audit/types';
 import { maxDuration } from '../../app/api/audit/route';
@@ -140,5 +142,64 @@ describe('audit rate-limit fallback', () => {
 
   it('exports maxDuration = 300 on POST /api/audit', () => {
     assert.equal(maxDuration, 300);
+  });
+
+  it('raises PER_IP_LIMIT to 10 and skips per-IP bucketing when client IP is null', async () => {
+    assert.equal(PER_IP_LIMIT, 10);
+
+    // Redis path: null IP increments only global key, never ratelimit:audit:ip:unknown.
+    const counts = new Map<string, number>();
+    const healthyRedis = async () => ({
+      async incr(key: string) {
+        const next = (counts.get(key) ?? 0) + 1;
+        counts.set(key, next);
+        return next;
+      },
+      async expire() {
+        return 1;
+      },
+    });
+    const memory = createMemoryRateLimiter();
+    for (let i = 0; i < PER_IP_LIMIT + 2; i++) {
+      assert.equal(await checkAuditRateLimit(null, healthyRedis, memory), null);
+    }
+    assert.equal(counts.has('ratelimit:audit:ip:unknown'), false);
+    assert.equal(counts.get('ratelimit:audit:global'), PER_IP_LIMIT + 2);
+
+    // Memory fallback path: null IP bypasses per-IP cap but still respects global cap.
+    const fallback = createMemoryRateLimiter({ perIpLimit: 2, globalLimit: 5 });
+    for (let i = 0; i < 5; i++) {
+      assert.equal(fallback.check(null), null);
+    }
+    assert.equal(fallback.size(), 0);
+    assert.match(fallback.check(null) ?? '', /temporarily busy/i);
+  });
+
+  it('normalizes URLs with whitespace, query params without slash, punycode TLDs, and IDNs while rejecting invalid links', () => {
+    assert.equal(normalizeAuditUrl('  https://acme.com?utm_source=meta  '), 'https://acme.com');
+    assert.equal(normalizeAuditUrl('acme.com?ref=linkedin'), 'https://acme.com');
+    assert.equal(normalizeAuditUrl('https://www.Acme.com/pricing/'), 'https://www.acme.com/pricing');
+    assert.equal(normalizeAuditUrl('https://example.xn--p1ai/about'), 'https://example.xn--p1ai/about');
+    assert.equal(normalizeAuditUrl('bücher.de?ref=1'), 'https://xn--bcher-kva.de');
+    assert.equal(normalizeAuditUrl('пример.рф'), 'https://xn--e1afmkfd.xn--p1ai');
+
+    assert.equal(cleanDomain('https://acme.com?utm_source=meta'), 'acme.com');
+    assert.equal(cleanDomain('https://www.acme.com#top'), 'acme.com');
+
+    for (const bad of ['', 'not a url', 'localhost', '127.0.0.1', 'ftp://acme.com', 'custom.scheme://acme.com', 'https://user:pass@acme.com', 'https://acme.com:80', 'https://acme.com:6379']) {
+      assert.equal(normalizeAuditUrl(bad), null, `expected null for ${bad}`);
+    }
+  });
+
+  it('checks idempotency and brand resolution before incrementing rate-limit quota in POST /api/audit', () => {
+    const routeSrc = readFileSync(new URL('../../app/api/audit/route.ts', import.meta.url), 'utf8');
+    const idempotencyIdx = routeSrc.indexOf('redis.get(idempotencyKey)');
+    const brandIdx = routeSrc.indexOf('extractBrandFromUrl(');
+    const rateLimitIdx = routeSrc.indexOf('checkAuditRateLimit(');
+
+    assert.ok(idempotencyIdx > 0 && brandIdx > 0 && rateLimitIdx > 0);
+    assert.ok(idempotencyIdx < rateLimitIdx, 'idempotency pre-check must run before checkAuditRateLimit');
+    assert.ok(brandIdx < rateLimitIdx, 'extractBrandFromUrl must run before checkAuditRateLimit');
+    assert.doesNotMatch(routeSrc, /extractClientIp\([^)]+\)\s*\?\?\s*['"]unknown['"]/);
   });
 });

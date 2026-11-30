@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { runSequence } from '@/lib/booked-call-sequence';
+import { isSequenceLive, runSequence } from '@/lib/booked-call-sequence';
 
 /**
  * Sends the pre-call emails (2 to 6) that are due. Every 15 minutes (vercel.json).
@@ -13,6 +13,10 @@ export async function GET(request: Request) {
   if (!secret) return NextResponse.json({ error: 'CRON_SECRET not configured' }, { status: 500 });
   if (request.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
+  if (isSequenceLive() && !process.env.RESEND_API_KEY) {
+    console.error('[booked-call-sequence] RESEND_API_KEY is not configured while sequence is live');
+    return NextResponse.json({ error: 'RESEND_API_KEY not configured' }, { status: 500 });
   }
   try {
     return NextResponse.json(await runSequence());

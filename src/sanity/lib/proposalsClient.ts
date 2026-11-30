@@ -1,6 +1,7 @@
 import 'server-only';
 import { createClient } from 'next-sanity';
 import type { PortableTextBlock } from '@portabletext/types';
+import type { PrivateDocMetadata } from '@/lib/private-doc-unlock';
 
 /**
  * The PRIVATE proposals dataset — server only.
@@ -513,6 +514,15 @@ export function fetchProposalGate(token: string): Promise<ProposalGate | null> {
   return query<ProposalGate>(GATE_QUERY, token);
 }
 
+const META_QUERY = `*[_type == "proposal" && token == $token][0]{
+  clientName, preparedFor, readerEmail
+}`;
+
+/** Reader identity fields only. NEVER call this before verifying the access cookie. */
+export function fetchProposalMeta(token: string): Promise<PrivateDocMetadata | null> {
+  return query<PrivateDocMetadata>(META_QUERY, token);
+}
+
 /** The readable proposal. NEVER call this before verifying the access cookie. */
 export function fetchProposalContent(token: string): Promise<Proposal | null> {
   return query<Proposal>(CONTENT_QUERY, token);
@@ -620,9 +630,18 @@ const AUDIT_CONTENT_QUERY = `*[_type == "audit" && token == $token][0]{
   }
 }`;
 
+const AUDIT_META_QUERY = `*[_type == "audit" && token == $token][0]{
+  clientName, preparedFor, readerEmail
+}`;
+
 /** Access facts only. Safe to call before the gate is passed. */
 export function fetchAuditGate(token: string): Promise<AuditGate | null> {
   return query<AuditGate>(AUDIT_GATE_QUERY, token);
+}
+
+/** Reader identity fields only. NEVER call this before verifying the access cookie. */
+export function fetchAuditMeta(token: string): Promise<PrivateDocMetadata | null> {
+  return query<PrivateDocMetadata>(AUDIT_META_QUERY, token);
 }
 
 /** The readable audit. NEVER call this before verifying the access cookie. */

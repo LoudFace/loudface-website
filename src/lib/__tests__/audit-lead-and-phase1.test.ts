@@ -6,10 +6,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   deliverAuditLead,
-  readConsentFromHeaders,
   type ServerPostHogLike,
 } from '../audit/lead-delivery';
-import { isTrackingAllowedServer } from '../consent';
+import {
+  countryRequiresConsent,
+  resolvePostHogMode,
+} from '../consent';
 import { buildAuditLeadBlocks } from '../slack-notify';
 import { formatPlatformResponses } from '../audit/extract-phase1';
 import type { PlatformResult } from '../audit/types';
@@ -36,51 +38,8 @@ function makePlatformResults(charsPerResponse: number, perPlatform = 6): Platfor
 }
 
 describe('AI Audit server-side lead delivery', () => {
-  it('delivers EEA prospect leads to Slack while respecting opt-in consent for PostHog', async () => {
+  it('delivers EEA prospect leads to BOTH Slack and first-party server PostHog unconditionally', async () => {
     const slackPayloads: unknown[] = [];
-    let posthogCalled = false;
-
-    const result = await deliverAuditLead(
-      {
-        auditId: 'aud_eea_1',
-        email: 'Buyer@Acme.eu',
-        contactName: 'Anna Schmidt',
-        companyName: 'Acme EU',
-        url: 'https://acme.eu',
-        country: 'DE',
-        consentCookie: null,
-        secGpc: false,
-      },
-      {
-        notifySlack: async (lead) => {
-          slackPayloads.push(lead);
-          return true;
-        },
-        getPostHog: async () => {
-          posthogCalled = true;
-          return null;
-        },
-      },
-    );
-
-    assert.equal(result.skippedInternal, false);
-    if (!result.skippedInternal) {
-      assert.equal(result.slackSent, true);
-      assert.equal(result.posthogCaptured, false);
-    }
-    assert.equal(posthogCalled, false, 'EEA visitor without consent must not fire PostHog');
-    assert.equal(slackPayloads.length, 1);
-    assert.deepEqual(slackPayloads[0], {
-      auditId: 'aud_eea_1',
-      email: 'buyer@acme.eu',
-      contactName: 'Anna Schmidt',
-      companyName: 'Acme EU',
-      url: 'https://acme.eu',
-      country: 'DE',
-    });
-  });
-
-  it('delivers US / opted-in leads to BOTH Slack and server-side PostHog', async () => {
     const events: Array<{ kind: string; args: unknown }> = [];
     const fakePostHog: ServerPostHogLike = {
       identify: (args) => events.push({ kind: 'identify', args }),
@@ -90,17 +49,18 @@ describe('AI Audit server-side lead delivery', () => {
 
     const result = await deliverAuditLead(
       {
-        auditId: 'aud_us_1',
-        email: 'jane@acme.com',
-        contactName: 'Jane Smith',
-        companyName: 'Acme',
-        url: 'https://acme.com',
-        country: 'US',
-        consentCookie: null,
-        secGpc: false,
+        auditId: 'aud_eea_1',
+        email: 'Buyer@Acme.eu',
+        contactName: 'Anna Schmidt',
+        companyName: 'Acme EU',
+        url: 'https://acme.eu',
+        country: 'DE',
       },
       {
-        notifySlack: async () => true,
+        notifySlack: async (lead) => {
+          slackPayloads.push(lead);
+          return true;
+        },
         getPostHog: async () => fakePostHog,
       },
     );
@@ -112,27 +72,63 @@ describe('AI Audit server-side lead delivery', () => {
     }
     assert.deepEqual(events.map((e) => e.kind), ['identify', 'capture', 'shutdown']);
     const cap = events[1].args as { distinctId: string; event: string; properties: Record<string, unknown> };
-    assert.equal(cap.distinctId, 'jane@acme.com');
+    assert.equal(cap.distinctId, 'buyer@acme.eu');
     assert.equal(cap.event, 'audit_lead_captured');
-    assert.equal(cap.properties.audit_id, 'aud_us_1');
+    assert.equal(cap.properties.audit_id, 'aud_eea_1');
+    assert.equal(cap.properties.country, 'DE');
     assert.equal(cap.properties.source, 'server');
+    assert.equal(slackPayloads.length, 1);
+    assert.deepEqual(slackPayloads[0], {
+      auditId: 'aud_eea_1',
+      email: 'buyer@acme.eu',
+      contactName: 'Anna Schmidt',
+      companyName: 'Acme EU',
+      url: 'https://acme.eu',
+      country: 'DE',
+    });
   });
 
-  it('honors Sec-GPC, explicit denial, and skips @loudface.co internal tests', async () => {
-    assert.equal(isTrackingAllowedServer(null, 'US', true), false, 'Sec-GPC blocks default US tracking');
-    assert.equal(isTrackingAllowedServer('denied', 'US', false), false);
-    assert.equal(isTrackingAllowedServer('granted', 'DE', true), true, 'explicit grant overrides GPC/EEA default');
+  it('fails open on missing/XX country headers, enables cookieless memory PostHog on /audit, and skips @loudface.co internal tests', async () => {
+    // Missing/unknown geo headers (VPNs/proxies) do not misclassify non-EEA visitors as opt-in.
+    assert.equal(countryRequiresConsent(undefined), false);
+    assert.equal(countryRequiresConsent(null), false);
+    assert.equal(countryRequiresConsent(''), false);
+    assert.equal(countryRequiresConsent('XX'), false);
+    assert.equal(countryRequiresConsent('T1'), false);
+    assert.equal(countryRequiresConsent('US'), false);
+    assert.equal(countryRequiresConsent('AE'), false);
+    assert.equal(countryRequiresConsent('DE'), true);
+    assert.equal(countryRequiresConsent('GB'), true);
+    assert.equal(countryRequiresConsent('CH'), true);
 
-    const headers = new Headers({
-      'cf-ipcountry': 'gb',
-      cookie: 'foo=1; lf_consent=granted; bar=2',
-      'sec-gpc': '1',
-    });
-    assert.deepEqual(readConsentFromHeaders(headers), {
-      country: 'gb',
-      consentCookie: 'granted',
-      secGpc: true,
-    });
+    // Cookieless memory-only PostHog mode on /audit keeps EEA funnel measurable without device storage.
+    assert.equal(
+      resolvePostHogMode({ storedConsent: null, gpc: false, regionRequiresConsent: true, allowMemoryOnly: true }),
+      'memory',
+    );
+    assert.equal(
+      resolvePostHogMode({ storedConsent: null, gpc: false, regionRequiresConsent: true, allowMemoryOnly: false }),
+      'disabled',
+    );
+    assert.equal(
+      resolvePostHogMode({ storedConsent: 'denied', gpc: false, regionRequiresConsent: true, allowMemoryOnly: true }),
+      'disabled',
+    );
+    assert.equal(
+      resolvePostHogMode({ storedConsent: null, gpc: true, regionRequiresConsent: false, allowMemoryOnly: true }),
+      'disabled',
+    );
+    assert.equal(
+      resolvePostHogMode({ storedConsent: null, gpc: false, regionRequiresConsent: false, allowMemoryOnly: true }),
+      'default',
+    );
+    assert.equal(
+      resolvePostHogMode({ storedConsent: 'granted', gpc: true, regionRequiresConsent: true, allowMemoryOnly: false }),
+      'default',
+    );
+
+    const auditLayoutSrc = readFileSync(new URL('../../app/(audit)/layout.tsx', import.meta.url), 'utf8');
+    assert.match(auditLayoutSrc, /data-lf-ph-mode=\{POSTHOG_MEMORY_MODE\}/);
 
     let slackCalled = false;
     const internal = await deliverAuditLead(

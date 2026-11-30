@@ -38,10 +38,11 @@ export default async function SiteLayout({
 }>) {
   // Cookie-consent region: EEA/UK/CH visitors must opt in before any tracker
   // loads. Cloudflare fronts the site so cf-ipcountry is authoritative;
-  // x-vercel-ip-country covers direct-to-Vercel traffic. Missing header
-  // (local dev) → opt-in, the safe default. data-lf-cr exposes the verdict
-  // to client code (see src/lib/consent.ts). data-lf-did carries the proxy's
-  // first-party ID so posthog-js uses the same visitor as server experiments.
+  // x-vercel-ip-country covers direct-to-Vercel traffic. Missing/unknown headers
+  // fail open so non-EEA VPN/proxy visitors are not misclassified. data-lf-cr
+  // exposes the verdict to client code (see src/lib/consent.ts). data-lf-did
+  // carries the proxy's first-party ID so posthog-js uses the same visitor as
+  // server experiments.
   const [requestHeaders, requestCookies] = await Promise.all([headers(), cookies()]);
   const pathname = requestHeaders.get("x-pathname") ?? "/";
   const consentRequired = countryRequiresConsent(readRequestCountry(requestHeaders));

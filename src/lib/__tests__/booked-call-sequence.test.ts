@@ -9,7 +9,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   idempotencyKeyFor,
+  isSequenceLive,
   leadFor,
+  nurtureSentKeyFor,
   planFor,
   runSequence,
   toLeadBooking,
@@ -17,6 +19,7 @@ import {
   type LeadBooking,
   type SequenceSentStore,
 } from '../booked-call-sequence';
+import { GET as runSequenceCronGet } from '../../app/api/cron/booked-call-sequence/route';
 import { SEQUENCE_EMAILS, quotesFor, type RenderedEmail } from '../booked-call-sequence-emails';
 import { emailTemplate, PAID_ADS_SENTENCES } from '../booked-call-email';
 
@@ -173,9 +176,130 @@ test('runSequence anchors callIs and rendered copy to step.sendAt across midnigh
   assert.deepEqual(second.alreadySent, ['u1#5']);
 });
 
-test('a moved call gets the reminders only', () => {
-  const b = { ...josh, rescheduled: true };
-  assert.deepEqual(planFor(b, new Date(b.bookedAt)).map((s) => s.n), [5, 6]);
+test('a moved call still plans nurture emails and only skips steps already sent for the lead or prior booking', async () => {
+  const moved: LeadBooking = { ...josh, uid: 'u2', rescheduledFromUid: 'u1' };
+  const plan = planFor(moved, new Date(moved.bookedAt));
+  assert.deepEqual(plan.map((s) => s.n), [2, 3, 4, 5, 6]);
+
+  // Case 1: Rescheduled minutes after booking — nothing sent for u1, so email 2 still goes out on u2.
+  const sentKeys = new Set<string>();
+  const store: SequenceSentStore = {
+    has: async (k) => sentKeys.has(k),
+    mark: async (k) => { sentKeys.add(k); },
+  };
+  const step2Tick = new Date(plan.find((s) => s.n === 2)!.sendAt.getTime() + 60_000);
+  const step3Tick = new Date(plan.find((s) => s.n === 3)!.sendAt.getTime() + 60_000);
+  const step4Tick = new Date(plan.find((s) => s.n === 4)!.sendAt.getTime() + 60_000);
+  const step5Tick = new Date(plan.find((s) => s.n === 5)!.sendAt.getTime() + 60_000);
+
+  const sentFresh: string[] = [];
+  const freshRes = await runSequence(step2Tick, {
+    live: true, since: null, fetchBookings: async () => [moved], sentStore: store,
+    sendEmail: async (b, n) => { sentFresh.push(`${b.uid}#${n}`); return true; },
+  });
+  assert.deepEqual(freshRes.sent, ['u2#2']);
+  assert.ok(sentKeys.has(nurtureSentKeyFor(moved.email, 2)), 'sending nurture step must mark lead-scoped dedupe key');
+
+  // Case 2: Second reschedule (u2 -> u3) — email 2 was already sent on u2, so u3 skips step 2 but still sends 3, 4, and fresh reminder 5.
+  const movedAgain: LeadBooking = { ...josh, uid: 'u3', rescheduledFromUid: 'u2' };
+  const skipStep2 = await runSequence(step2Tick, {
+    live: true, since: null, fetchBookings: async () => [movedAgain], sentStore: store,
+    sendEmail: async () => { throw new Error('must not resend email 2'); },
+  });
+  assert.deepEqual(skipStep2.alreadySent, ['u3#2']);
+  assert.deepEqual(skipStep2.sent, []);
+
+  // Case 3: Legacy prior-booking key (sent before email-scoped keys existed) also blocks duplicate step 3 while allowing step 4 and reminder 5.
+  sentKeys.add(idempotencyKeyFor('u2', 3));
+  const skipLegacyStep3 = await runSequence(step3Tick, {
+    live: true, since: null, fetchBookings: async () => [movedAgain], sentStore: store,
+    sendEmail: async () => { throw new Error('must not resend legacy prior-booking email 3'); },
+  });
+  assert.deepEqual(skipLegacyStep3.alreadySent, ['u3#3']);
+
+  const sendStep4 = await runSequence(step4Tick, {
+    live: true, since: null, fetchBookings: async () => [movedAgain], sentStore: store,
+    sendEmail: async () => true,
+  });
+  assert.deepEqual(sendStep4.sent, ['u3#4']);
+
+  // Fixed reminders (5 & 6) are always per-booking so a moved call gets fresh reminders for the new time.
+  sentKeys.add(idempotencyKeyFor('u2', 5));
+  const sendFreshReminder5 = await runSequence(step5Tick, {
+    live: true, since: null, fetchBookings: async () => [movedAgain], sentStore: store,
+    sendEmail: async () => true,
+  });
+  assert.deepEqual(sendFreshReminder5.sent, ['u3#5']);
+});
+
+test('sequence defaults to live unless BOOKED_CALL_SEQUENCE is off/dry_run, fails loud without RESEND_API_KEY, and documents env vars', async () => {
+  assert.equal(isSequenceLive(undefined), true);
+  assert.equal(isSequenceLive(''), true);
+  assert.equal(isSequenceLive('live'), true);
+  assert.equal(isSequenceLive('true'), true);
+  assert.equal(isSequenceLive('off'), false);
+  assert.equal(isSequenceLive('OFF'), false);
+  assert.equal(isSequenceLive('dry_run'), false);
+  assert.equal(isSequenceLive('dry-run'), false);
+  assert.throws(() => isSequenceLive('paused'), /Unrecognized BOOKED_CALL_SEQUENCE/);
+
+  const prevSwitch = process.env.BOOKED_CALL_SEQUENCE;
+  const prevCron = process.env.CRON_SECRET;
+  const prevResend = process.env.RESEND_API_KEY;
+  const prevErr = console.error;
+  const errors: string[] = [];
+  console.error = (...args: unknown[]) => errors.push(args.map(String).join(' '));
+
+  try {
+    delete process.env.BOOKED_CALL_SEQUENCE;
+    const plan = planFor(josh, new Date(josh.bookedAt));
+    const tick = new Date(plan[0].sendAt.getTime() + 60_000);
+    const emptyStore: SequenceSentStore = { has: async () => false, mark: async () => {} };
+
+    const defaultLiveReport = await runSequence(tick, {
+      since: null,
+      fetchBookings: async () => [josh],
+      sentStore: emptyStore,
+      sendEmail: async () => true,
+    });
+    assert.equal(defaultLiveReport.live, true);
+    assert.deepEqual(defaultLiveReport.sent, ['u1#2']);
+
+    process.env.BOOKED_CALL_SEQUENCE = 'dry_run';
+    let dryRunSent = false;
+    const pausedReport = await runSequence(tick, {
+      since: null,
+      fetchBookings: async () => [josh],
+      sentStore: emptyStore,
+      sendEmail: async () => { dryRunSent = true; return true; },
+    });
+    assert.equal(pausedReport.live, false);
+    assert.equal(dryRunSent, false);
+    assert.deepEqual(pausedReport.due, ['u1#2']);
+
+    // Cron endpoint returns HTTP 500 loudly when live and RESEND_API_KEY is missing.
+    delete process.env.BOOKED_CALL_SEQUENCE;
+    process.env.CRON_SECRET = 'test-cron-secret';
+    delete process.env.RESEND_API_KEY;
+    const res = await runSequenceCronGet(
+      new Request('https://www.loudface.co/api/cron/booked-call-sequence', {
+        headers: { authorization: 'Bearer test-cron-secret' },
+      }),
+    );
+    assert.equal(res.status, 500);
+    assert.ok(errors.some((line) => line.includes('RESEND_API_KEY')));
+
+    // .env.example documents the required sequence & cron environment variables.
+    const envExample = readFileSync(join(process.cwd(), '.env.example'), 'utf8');
+    for (const key of ['BOOKED_CALL_SEQUENCE', 'CAL_API_KEY', 'RESEND_API_KEY', 'CRON_SECRET']) {
+      assert.match(envExample, new RegExp(`\\b${key}\\b`), `.env.example must document ${key}`);
+    }
+  } finally {
+    console.error = prevErr;
+    if (prevSwitch === undefined) delete process.env.BOOKED_CALL_SEQUENCE; else process.env.BOOKED_CALL_SEQUENCE = prevSwitch;
+    if (prevCron === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = prevCron;
+    if (prevResend === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = prevResend;
+  }
 });
 
 test('every email window closes before the call starts', () => {
@@ -229,8 +353,9 @@ test('only accepted intro calls from outside LoudFace come back from Cal.com as 
   const b = toLeadBooking(cal)!;
   assert.equal(b.email, 'josh@example.com');
   assert.equal(b.company, 'https://accidentaldefenders.com');
-  assert.equal(b.rescheduled, false);
-  assert.equal(toLeadBooking({ ...cal, rescheduledFromUid: 'old' })!.rescheduled, true);
+  assert.equal(b.rescheduledFromUid, undefined);
+  assert.equal(toLeadBooking({ ...cal, rescheduledFromUid: 'old' })!.rescheduledFromUid, 'old');
+  assert.equal(toLeadBooking({ ...cal, fromReschedule: 'older' })!.rescheduledFromUid, 'older');
   assert.equal(toLeadBooking({ ...cal, eventTypeId: 1, eventType: { slug: 'quick-chat-with-arnel' } }), null);
   assert.equal(toLeadBooking({ ...cal, status: 'cancelled' }), null);
   assert.equal(toLeadBooking({ ...cal, attendees: [{ name: 'Arnel', email: 'arnel@loudface.co' }] }), null);

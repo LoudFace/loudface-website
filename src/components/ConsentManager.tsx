@@ -8,6 +8,7 @@ import { ConsentCardV11 } from '@/app/home-v11/ConsentCard';
 import type { ConsentContent } from '@/lib/content-utils';
 import { isV11Route } from '@/lib/v11-routes';
 import {
+  CONSENT_COOKIE,
   CONSENT_EVENT,
   type ConsentValue,
   getStoredConsent,
@@ -96,10 +97,11 @@ interface ConsentManagerProps {
 /**
  * Consent banner + consent-gated tracker bootstrap.
  *
- * - Opt-in regions (or unknown): banner shows until a choice is stored;
+ * - Opt-in regions (EEA/UK/CH): banner shows until a choice is stored;
  *   nothing tracking-related loads before "Accept all".
- * - Opt-out regions: no banner; trackers load on first interaction unless
- *   a stored denial or a Global Privacy Control signal says otherwise.
+ * - Opt-out regions (and missing/unknown geo headers): no banner; trackers load
+ *   on first interaction unless a stored denial or a Global Privacy Control
+ *   signal says otherwise.
  * - Listens for consent changes from anywhere (e.g. the /cookies preferences
  *   control) and starts trackers live on a grant.
  *
@@ -140,7 +142,7 @@ export function ConsentManager({ requiresConsent, v11Content }: ConsentManagerPr
     // elsewhere may start trackers here; a denial silences an already-running
     // PostHog and stops any armed loader from firing (loadTrackers re-checks).
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== 'lf_consent' || !event.newValue) return;
+      if (event.key !== CONSENT_COOKIE || !event.newValue) return;
       const value = event.newValue as ConsentValue;
       setChoice(value);
       if (value === 'granted') {

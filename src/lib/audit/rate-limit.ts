@@ -4,7 +4,7 @@ export interface RateLimitRedisClient {
 }
 
 // Rate limits
-export const PER_IP_LIMIT = 3; // audits per IP per window
+export const PER_IP_LIMIT = 10; // audits per IP per window (accommodates office NAT/VPN and multi-domain tests)
 export const PER_IP_WINDOW = 86400; // 24 hours in seconds
 const GLOBAL_LIMIT = 50; // audits per global window (shared in Redis)
 const GLOBAL_WINDOW = 3600; // 1 hour in seconds
@@ -29,7 +29,7 @@ interface CounterWindow {
 }
 
 export interface MemoryRateLimiter {
-  check(ip: string, nowMs?: number): string | null;
+  check(ip: string | null, nowMs?: number): string | null;
   size(): number;
 }
 
@@ -61,22 +61,25 @@ export function createMemoryRateLimiter(options?: {
   }
 
   return {
-    check(ip: string, nowMs = Date.now()): string | null {
-      const existingIp = ipBuckets.get(ip);
-      let ipCount: number;
-      if (!existingIp || existingIp.resetAt <= nowMs) {
-        if (!existingIp && ipBuckets.size >= maxIpEntries) {
-          pruneIpBuckets(nowMs);
+    check(ip: string | null, nowMs = Date.now()): string | null {
+      const normalizedIp = ip?.trim() || null;
+      if (normalizedIp) {
+        const existingIp = ipBuckets.get(normalizedIp);
+        let ipCount: number;
+        if (!existingIp || existingIp.resetAt <= nowMs) {
+          if (!existingIp && ipBuckets.size >= maxIpEntries) {
+            pruneIpBuckets(nowMs);
+          }
+          ipBuckets.set(normalizedIp, { count: 1, resetAt: nowMs + perIpWindowMs });
+          ipCount = 1;
+        } else {
+          existingIp.count += 1;
+          ipCount = existingIp.count;
         }
-        ipBuckets.set(ip, { count: 1, resetAt: nowMs + perIpWindowMs });
-        ipCount = 1;
-      } else {
-        existingIp.count += 1;
-        ipCount = existingIp.count;
-      }
 
-      if (ipCount > perIpLimit) {
-        return perIpLimitMessage(perIpLimit);
+        if (ipCount > perIpLimit) {
+          return perIpLimitMessage(perIpLimit);
+        }
       }
 
       if (!globalBucket || globalBucket.resetAt <= nowMs) {
@@ -100,24 +103,29 @@ const fallbackLimiter = createMemoryRateLimiter();
 /**
  * Check rate limits against Redis, falling back to a bounded per-instance
  * in-memory limiter when Redis is suspended or unreachable.
+ * Skips the per-IP counter when `ip` is null so missing-IP requests are not pooled
+ * into one shared bucket; the global cap still bounds total DataForSEO spend.
  * Returns null if allowed, or an error message string if rate-limited.
  */
 export async function checkAuditRateLimit(
-  ip: string,
+  ip: string | null,
   getRedisClient: () => Promise<RateLimitRedisClient>,
   memoryFallback: MemoryRateLimiter = fallbackLimiter,
 ): Promise<string | null> {
+  const normalizedIp = ip?.trim() || null;
   try {
     const redis = await getRedisClient();
 
-    // Per-IP rate limit
-    const ipKey = `ratelimit:audit:ip:${ip}`;
-    const ipCount = await redis.incr(ipKey);
-    if (ipCount === 1) {
-      await redis.expire(ipKey, PER_IP_WINDOW);
-    }
-    if (ipCount > PER_IP_LIMIT) {
-      return perIpLimitMessage(PER_IP_LIMIT);
+    // Per-IP rate limit (skipped when no client IP header is present)
+    if (normalizedIp) {
+      const ipKey = `ratelimit:audit:ip:${normalizedIp}`;
+      const ipCount = await redis.incr(ipKey);
+      if (ipCount === 1) {
+        await redis.expire(ipKey, PER_IP_WINDOW);
+      }
+      if (ipCount > PER_IP_LIMIT) {
+        return perIpLimitMessage(PER_IP_LIMIT);
+      }
     }
 
     // Global rate limit (safety cap for DataForSEO spend)
@@ -133,6 +141,6 @@ export async function checkAuditRateLimit(
     return null;
   } catch (err) {
     console.error('[RateLimit] Redis error, falling back to bounded in-memory limiter:', err);
-    return memoryFallback.check(ip);
+    return memoryFallback.check(normalizedIp);
   }
 }

@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { approvalBlocks, bookingPhone, buildScheduleEvent, isMetaAdBooking, isTooOld, MAX_EVENT_AGE_SECONDS, parsePrepared, prepareSchedule, verifySlackSignature } from '../meta-approval';
+import { approvalBlocks, bookingPhone, buildScheduleEvent, isMetaAdBooking, parsePrepared, prepareSchedule, sendApprovedSchedule, verifySlackSignature } from '../meta-approval';
 
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 
@@ -38,10 +38,65 @@ test('refuses a value that is not a prepared booking event', () => {
   for (const v of ['', 'nope', '{}', '{"id":"other","t":1}', '{"id":"cal_booking_x","t":"soon"}']) assert.equal(parsePrepared(v), undefined, v);
 });
 
-test('a booking older than 7 days is too old for Meta', () => {
-  const now = 1_800_000_000;
-  assert.equal(isTooOld({ id: 'cal_booking_a', t: now - MAX_EVENT_AGE_SECONDS }, now), false);
-  assert.equal(isTooOld({ id: 'cal_booking_a', t: now - MAX_EVENT_AGE_SECONDS - 1 }, now), true);
+test('sendApprovedSchedule sends calls booked 8-14 days earlier using qualification event_time while preserving match data', async () => {
+  const prevPixel = process.env.META_PIXEL_ID;
+  const prevToken = process.env.META_CAPI_ACCESS_TOKEN;
+  const prevTestCode = process.env.META_CAPI_TEST_EVENT_CODE;
+  const prevFetch = globalThis.fetch;
+
+  process.env.META_PIXEL_ID = '987654321';
+  process.env.META_CAPI_ACCESS_TOKEN = 'test-capi-token';
+  delete process.env.META_CAPI_TEST_EVENT_CODE;
+
+  const sentBodies: Array<{ data: Array<{ event_name: string; event_time: number; event_id: string; event_source_url: string; user_data: Record<string, string> }> }> = [];
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    sentBodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
+  }) as typeof globalThis.fetch;
+
+  try {
+    const qualificationTime = 1_800_000_000;
+    const booked11DaysEarlier = qualificationTime - 11 * 24 * 60 * 60;
+    const prepared = prepareSchedule({
+      bookingUid: 'far_out_11d',
+      bookedAt: booked11DaysEarlier,
+      email: 'Buyer@Acme.com',
+      phone: '+1 (415) 555-0199',
+      name: 'Pat Van Dyke',
+      fbp: 'fb.1.1700000000000.1234',
+      fbc: 'fb.1.1700000000000.click123',
+      userAgent: 'Mozilla/5.0 Test',
+      clientIp: '203.0.113.7',
+      sourceUrl: 'https://www.loudface.co/apply/legal',
+    });
+
+    const result = await sendApprovedSchedule(prepared, qualificationTime);
+    assert.deepEqual(result, { ok: true, received: 1 });
+    assert.equal(sentBodies.length, 1);
+
+    const ev = sentBodies[0].data[0];
+    assert.equal(ev.event_name, 'Schedule');
+    assert.equal(ev.event_id, 'cal_booking_far_out_11d');
+    assert.equal(ev.event_time, qualificationTime, 'event_time must be qualification time, not 11-day-old bookedAt');
+    assert.equal(ev.event_source_url, 'https://www.loudface.co/apply/legal');
+    assert.equal(ev.user_data.fbc, 'fb.1.1700000000000.click123');
+    assert.equal(ev.user_data.fbp, 'fb.1.1700000000000.1234');
+    assert.equal(ev.user_data.em, sha('buyer@acme.com'));
+    assert.equal(ev.user_data.ph, sha('14155550199'));
+    assert.equal(ev.user_data.fn, sha('pat'));
+    assert.equal(ev.user_data.ln, sha('van dyke'));
+    assert.equal(ev.user_data.client_user_agent, 'Mozilla/5.0 Test');
+    assert.equal(ev.user_data.client_ip_address, '203.0.113.7');
+
+    // Slack approval card no longer advertises a false 7-day booking cutoff.
+    const cardJson = JSON.stringify(approvalBlocks({ name: 'Pat Van Dyke' }, prepared));
+    assert.doesNotMatch(cardJson, /7 days/i);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevPixel === undefined) delete process.env.META_PIXEL_ID; else process.env.META_PIXEL_ID = prevPixel;
+    if (prevToken === undefined) delete process.env.META_CAPI_ACCESS_TOKEN; else process.env.META_CAPI_ACCESS_TOKEN = prevToken;
+    if (prevTestCode === undefined) delete process.env.META_CAPI_TEST_EVENT_CODE; else process.env.META_CAPI_TEST_EVENT_CODE = prevTestCode;
+  }
 });
 
 test('accepts only a fresh request signed with the secret', () => {
@@ -84,32 +139,28 @@ test('a full /apply booking still fits in the Slack button', () => {
   assert.ok(JSON.stringify(p).length < 2000, String(JSON.stringify(p).length));
 });
 
-test('only bookings from a Meta ad get a card', () => {
-  // Rohan, 5 Nov 2026: the website's own intro call, website/embed tags, fbp only. No card.
+test('only bookings from a Meta ad get an approval card, including common UTM variants', () => {
+  // Organic website intro calls: no card.
   assert.equal(isMetaAdBooking({ eventTypeId: 529903, eventTypeSlug: 'loudface-intro-call', utmSource: 'website', utmMedium: 'embed' }), false);
   assert.equal(isMetaAdBooking({ eventTypeId: 529903 }), false);
-  assert.equal(isMetaAdBooking({ eventTypeId: 529903, fbc: '  ' }), false);
-  // The apply event type is booked only from the /apply pages the ads link to.
-  assert.equal(isMetaAdBooking({ eventTypeId: 7718812, utmSource: 'website', utmMedium: 'apply' }), true);
-  assert.equal(isMetaAdBooking({ eventTypeSlug: 'loudface-intro-call-apply' }), true);
-  // A Meta click id or Meta / paid tags on the website's own intro call.
-  assert.equal(isMetaAdBooking({ eventTypeId: 529903, fbc: 'fb.1.1700000000000.abc' }), true);
-  assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmSource: 'Instagram' }), true);
-  assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmSource: 'website', utmMedium: 'paid' }), true);
-});
-
-test('only bookings from a Meta ad get an approval card', () => {
-  // Rohan, 5 Nov 2026: the website's own intro call, fbp only, website/embed tags. No card.
-  assert.equal(isMetaAdBooking({ eventTypeId: 529903, eventTypeSlug: 'loudface-intro-call', utmSource: 'website', utmMedium: 'embed' }), false);
   assert.equal(isMetaAdBooking({}), false);
+  assert.equal(isMetaAdBooking({ eventTypeId: 529903, fbc: '  ' }), false);
+  assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmSource: 'google', utmMedium: 'organic' }), false);
+  assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmSource: 'linkedin', utmMedium: 'social' }), false);
+  assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmSource: 'facebook_organic', utmMedium: 'organic' }), false);
+
   // The ads' apply call, booked only from the /apply pages, even with the card's default website tags.
   assert.equal(isMetaAdBooking({ eventTypeId: 7718812, utmSource: 'website', utmMedium: 'apply' }), true);
   assert.equal(isMetaAdBooking({ eventTypeSlug: 'loudface-intro-call-apply' }), true);
-  // A Meta click id or Meta/paid tags on the website's own intro call.
+
+  // A Meta click id or Meta/paid UTM variants (hyphen, underscore, suffix, whitespace) on the website intro call.
   assert.equal(isMetaAdBooking({ eventTypeId: 529903, fbc: 'fb.1.1700000000000.abc' }), true);
-  assert.equal(isMetaAdBooking({ eventTypeId: 529903, fbc: '  ' }), false);
-  assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmSource: 'Instagram' }), true);
-  assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmMedium: 'paid_social' }), true);
+  for (const utmSource of ['Instagram', 'facebook', 'fb_ads', 'meta_ads', 'meta-ads', 'facebook_ads', 'ig_ads', 'facebook.com', ' instagram_paid ', 'fb']) {
+    assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmSource }), true, `utmSource=${utmSource}`);
+  }
+  for (const utmMedium of ['paid', 'paid_social', 'paid-social', 'paidsocial', 'social-paid', 'social_paid', 'cpc', 'ppc', 'cpm', 'meta-ads', ' meta_ads ']) {
+    assert.equal(isMetaAdBooking({ eventTypeId: 529903, utmMedium }), true, `utmMedium=${utmMedium}`);
+  }
 });
 
 test('reads the phone from the field Cal.com texts, then the plain phone field', () => {

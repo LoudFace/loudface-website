@@ -3,15 +3,16 @@ import { cookies, headers } from 'next/headers';
 import { applyPath, checkApplication, isApplyVertical, isValidEventId } from '@/lib/apply-qualify';
 import { sendMetaLeadEvent } from '@/lib/meta-capi';
 import { getPostHogServer } from '@/lib/posthog-server';
-import { CONSENT_COOKIE, isTrackingAllowedServer, POSTHOG_DISTINCT_ID_COOKIE } from '@/lib/consent';
+import { POSTHOG_DISTINCT_ID_COOKIE, readRequestCountry } from '@/lib/consent';
 import { cleanReferralTag, REFERRAL_TAG_COOKIE } from '@/lib/referral-tag';
+import { notifySlackOfApplyLead } from '@/lib/slack-notify';
 
 /**
  * POST /api/apply: the /apply card's last step (2026-10-31). Checks the four answers again on the server (an
- * unqualified or malformed application gets no Lead), sends Meta the Lead through the Conversions API, and records
- * one PostHog event that carries the revenue band and attribution only, never a name, email, phone or website
- * (the same line api/webhooks/cal/route.ts holds for booking answers). The answers themselves are not stored here:
- * the visitor's Cal.com booking carries them, and that booking reaches Slack for approval as every intro call does.
+ * unqualified or malformed application gets no Lead), sends Meta the Lead through the Conversions API, notifies
+ * internal Slack with the qualified prospect's contact details (so Cal.com picker abandoners can still be followed
+ * up; skips internal @loudface.co emails), and records one first-party PostHog event (`apply_submitted`) carrying
+ * the revenue band and attribution only (no PII).
  */
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
@@ -48,36 +49,53 @@ export async function POST(request: Request) {
   const fbc = clean(jar.get('_fbc')?.value, COOKIE_LIMIT) ?? (typeof body.fbc === 'string' && /^fb\.1\.\d+\.[\w-]+$/.test(body.fbc) ? body.fbc.slice(0, COOKIE_LIMIT) : undefined);
   const clientIp = clean(hdrs.get('cf-connecting-ip') ?? hdrs.get('x-forwarded-for')?.split(',')[0], 64);
   const userAgent = clean(hdrs.get('user-agent'), 400);
+  const country = readRequestCountry(hdrs);
+  const utm = Object.fromEntries(
+    UTM_KEYS.map((k) => [k, clean((body.utm as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v)
+  );
 
-  const meta = await sendMetaLeadEvent({
-    eventId,
-    eventTime: Date.now() / 1000,
-    email: answers.email,
-    name: answers.name,
-    fbp,
-    fbc,
-    clientIp,
-    userAgent,
-    sourceUrl: `https://www.loudface.co${applyPath(vertical)}`,
-  });
+  const [meta] = await Promise.all([
+    sendMetaLeadEvent({
+      eventId,
+      eventTime: Date.now() / 1000,
+      email: answers.email,
+      name: answers.name,
+      fbp,
+      fbc,
+      clientIp,
+      userAgent,
+      sourceUrl: `https://www.loudface.co${applyPath(vertical)}`,
+    }),
+    notifySlackOfApplyLead({
+      name: answers.name,
+      email: answers.email,
+      website: answers.website,
+      revenue: answers.revenue,
+      vertical,
+      country,
+      utm,
+    }),
+  ]);
 
-  const country = hdrs.get('cf-ipcountry') ?? hdrs.get('x-vercel-ip-country');
-  const posthog = isTrackingAllowedServer(jar.get(CONSENT_COOKIE)?.value, country) ? getPostHogServer() : null;
+  const posthog = getPostHogServer();
   if (posthog) {
-    const utm = Object.fromEntries(UTM_KEYS.map((k) => [k, clean((body.utm as Record<string, unknown> | undefined)?.[k])]).filter(([, v]) => v));
-    posthog.capture({
-      distinctId: clean(jar.get(POSTHOG_DISTINCT_ID_COOKIE)?.value, 200) ?? eventId,
-      event: 'apply_submitted',
-      properties: {
-        revenue_band: answers.revenue,
-        vertical,
-        event_id: eventId,
-        meta_lead_received: meta.ok,
-        lf_tag: cleanReferralTag(jar.get(REFERRAL_TAG_COOKIE)?.value),
-        ...utm,
-      },
-    });
-    await posthog.shutdown();
+    try {
+      posthog.capture({
+        distinctId: clean(jar.get(POSTHOG_DISTINCT_ID_COOKIE)?.value, 200) ?? eventId,
+        event: 'apply_submitted',
+        properties: {
+          revenue_band: answers.revenue,
+          vertical,
+          event_id: eventId,
+          meta_lead_received: meta.ok,
+          lf_tag: cleanReferralTag(jar.get(REFERRAL_TAG_COOKIE)?.value),
+          ...utm,
+        },
+      });
+      await posthog.shutdown();
+    } catch (error) {
+      console.error('[apply] PostHog capture failed:', error);
+    }
   }
 
   // The visitor's own IP goes back to their browser only so the Cal booking can carry it to the Schedule event.

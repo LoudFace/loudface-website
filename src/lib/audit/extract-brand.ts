@@ -218,12 +218,48 @@ export async function fetchHtml(url: string, timeoutMs = FETCH_TIMEOUT_MS): Prom
   }
 }
 
-/** Strip protocol, www, and path from a URL to return a bare domain. */
+const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const TLD_LABEL_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/;
+const MAX_AUDIT_URL_LENGTH = 2048;
+
+/**
+ * Parse and normalize a user-submitted website URL for /api/audit.
+ * Uses WHATWG URL parsing (supporting query strings without a trailing slash,
+ * punycode TLDs, and internationalized domains) and strips tracking query/hash params.
+ */
+export function normalizeAuditUrl(value: string): string | null {
+  const raw = value.trim();
+  if (!raw || raw.length > MAX_AUDIT_URL_LENGTH || /\s/.test(raw)) return null;
+
+  let parsed: URL;
+  try {
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+    parsed = new URL(withScheme);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  if (parsed.username || parsed.password) return null;
+  // WHATWG URL already strips default ports (80 for http, 443 for https) to "".
+  if (parsed.port) return null;
+
+  const hostname = parsed.hostname.toLowerCase();
+  const labels = hostname.split('.');
+  if (labels.length < 2) return null;
+  if (!labels.every((label) => HOST_LABEL_RE.test(label))) return null;
+  if (!TLD_LABEL_RE.test(labels[labels.length - 1])) return null;
+
+  const path = parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/$/, '');
+  return `${parsed.protocol}//${hostname}${path}`;
+}
+
+/** Strip protocol, www, and path/query/hash from a URL to return a bare domain. */
 export function cleanDomain(url: string): string {
   return url
     .replace(/^https?:\/\//i, '')
     .replace(/^www\./i, '')
-    .replace(/\/.*$/, '')
+    .replace(/[/?#].*$/, '')
     .toLowerCase()
     .trim();
 }

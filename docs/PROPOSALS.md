@@ -132,9 +132,10 @@ In PostHog, filtered to these event names:
 Every event carries `proposal_token`, and everything after the unlock also
 carries `client_name`, so you can filter one client's behaviour.
 
-One caveat: this obeys the same cookie-consent rule as the rest of the site.
-A reader in the EU/UK/Switzerland who has never accepted cookies on
-loudface.co produces no events. US and most other readers do.
+Reading telemetry is sent via a cookieless first-party server beacon
+(`/p/<token>/telemetry`), authorized by the httpOnly access cookie and honoring
+`lf_internal=1` (visit once with `?internal=1` to suppress internal QA noise).
+No client analytics cookies or consent popup are shown on proposals.
 
 ## Printing
 

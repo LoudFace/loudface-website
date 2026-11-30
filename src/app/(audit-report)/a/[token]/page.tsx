@@ -95,9 +95,6 @@ export default async function AuditPage({ params, searchParams }: AuditPageProps
       <ProposalAnalytics
         token={token}
         surface="audit"
-        clientName={audit.clientName}
-        readerEmail={audit.readerEmail}
-        readerName={audit.preparedFor?.[0]}
         state="unlocked"
         justUnlocked={query?.unlocked === '1'}
       />

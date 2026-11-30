@@ -98,9 +98,6 @@ export default async function ProposalPage({ params, searchParams }: ProposalPag
       {proposal.design === 'cards' ? <ProposalCardsDocument proposal={proposal} /> : <ProposalDocument proposal={proposal} />}
       <ProposalAnalytics
         token={token}
-        clientName={proposal.clientName}
-        readerEmail={proposal.readerEmail}
-        readerName={proposal.preparedFor?.[0]}
         state="unlocked"
         justUnlocked={query?.unlocked === '1'}
       />

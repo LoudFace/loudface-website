@@ -2,7 +2,9 @@
 // the Cal.com webhook fail, because Cal.com retries a non-2xx and PostHog +
 // Meta would then be double-counted. Every failure is logged and swallowed.
 
+import { applyPath, type ApplyVertical, type RevenueBandId } from './apply-qualify';
 import type { DocumentSurface } from './proposal-token';
+import { isInternalEmail } from './site-contact';
 
 type SlackBlock = Record<string, unknown>;
 
@@ -195,6 +197,68 @@ export async function notifySlackOfAuditLead(lead: AuditLeadNotification): Promi
     blocks: buildAuditLeadBlocks(lead),
   };
   return postSlackWebhook(body, 'slack-audit-lead');
+}
+
+const APPLY_REVENUE_LABELS: Record<RevenueBandId, string> = {
+  under_50k: 'Under $50K/mo',
+  '50k_100k': '$50K–$100K/mo',
+  '100k_250k': '$100K–$250K/mo',
+  '250k_500k': '$250K–$500K/mo',
+  '500k_1m': '$500K–$1M/mo',
+  '1m_plus': '$1M+/mo',
+};
+
+export type ApplyLeadNotification = {
+  name: string;
+  email: string;
+  website: string;
+  revenue: RevenueBandId;
+  vertical: ApplyVertical;
+  country?: string;
+  utm?: Record<string, string | undefined>;
+};
+
+export function buildApplyLeadBlocks(lead: ApplyLeadNotification): SlackBlock[] {
+  const fields: SlackBlock[] = [
+    field('Name', lead.name.trim() || '—'),
+    field('Email', `<mailto:${lead.email}|${lead.email}>`),
+    field('Website', lead.website.trim()),
+    field('Monthly revenue', APPLY_REVENUE_LABELS[lead.revenue]),
+    field('Page', applyPath(lead.vertical)),
+    ...(lead.country ? [field('Country', lead.country.toUpperCase())] : []),
+  ];
+
+  const blocks: SlackBlock[] = [
+    { type: 'header', text: { type: 'plain_text', text: ':memo: Qualified /apply lead', emoji: true } },
+    { type: 'section', fields },
+  ];
+
+  const utmPairs = Object.entries(lead.utm ?? {}).filter(([, v]) => Boolean(v));
+  const contextParts: string[] = [
+    'Completed the qualification form — follow up if no Cal.com booking arrives.',
+  ];
+  if (utmPairs.length) {
+    contextParts.push(utmPairs.map(([k, v]) => `${k}: \`${v}\``).join('  ·  '));
+  }
+  blocks.push({
+    type: 'context',
+    elements: contextParts.map((text) => ({ type: 'mrkdwn', text })),
+  });
+
+  return blocks;
+}
+
+/**
+ * Fire-and-forget Slack lead card for qualified /apply submissions so prospects who drop off
+ * before confirming a Cal.com slot can still be followed up. Skips internal @loudface.co emails.
+ */
+export async function notifySlackOfApplyLead(lead: ApplyLeadNotification): Promise<boolean> {
+  if (isInternalEmail(lead.email)) return false;
+  const body = {
+    text: `:memo: Qualified /apply lead: ${lead.name.trim() || lead.email} (${APPLY_REVENUE_LABELS[lead.revenue]} · ${lead.website.trim()})`,
+    blocks: buildApplyLeadBlocks(lead),
+  };
+  return postSlackWebhook(body, 'slack-apply-lead');
 }
 
 export type DocumentUnlockNotification = {

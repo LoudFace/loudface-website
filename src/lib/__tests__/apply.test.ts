@@ -10,6 +10,7 @@ import {
   REVENUE_BANDS, applyPath, checkApplication, isApplyVertical, isValidEmail, isValidEventId, isValidName, normalizePhone, normalizeWebsite, qualifies,
 } from '../apply-qualify';
 import { buildLeadEvent } from '../meta-capi';
+import { buildApplyLeadBlocks, notifySlackOfApplyLead } from '../slack-notify';
 import applyContent from '../../data/content/apply.json';
 import applySaasContent from '../../data/content/apply-saas.json';
 import applyLegalContent from '../../data/content/apply-legal.json';
@@ -119,4 +120,68 @@ test('the Lead names the apply page it came from, and /apply when none is given'
   assert.equal(legal.data[0].event_source_url, 'https://www.loudface.co/apply/legal');
   const plain = buildLeadEvent({ eventId: 'apply_abc12345', eventTime: 1, email: 'a@b.co', name: 'A' });
   assert.equal(plain.data[0].event_source_url, 'https://www.loudface.co/apply');
+});
+
+test('notifySlackOfApplyLead alerts Slack with qualified applicant details, skips @loudface.co, and POST /api/apply wires it with unconditional PostHog', async () => {
+  const blocks = buildApplyLeadBlocks({
+    name: 'Sam Lee',
+    email: 'sam@yourcompany.com',
+    website: 'https://yourcompany.com',
+    revenue: '250k_500k',
+    vertical: 'saas',
+    country: 'de',
+    utm: { utm_source: 'meta_ads', utm_medium: 'paid-social' },
+  });
+  const raw = JSON.stringify(blocks);
+  assert.match(raw, /Sam Lee/);
+  assert.match(raw, /sam@yourcompany\.com/);
+  assert.match(raw, /https:\/\/yourcompany\.com/);
+  assert.match(raw, /\$250K–\$500K\/mo/);
+  assert.match(raw, /\/apply\/saas/);
+  assert.match(raw, /DE/);
+  assert.match(raw, /utm_source: `meta_ads`/);
+
+  const prevWebhook = process.env.SLACK_LEADS_WEBHOOK_URL;
+  const prevFetch = globalThis.fetch;
+  const calls: Array<{ url: string; body: string }> = [];
+  process.env.SLACK_LEADS_WEBHOOK_URL = 'https://hooks.slack.com/services/T/B/APPLY';
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(input), body: String(init?.body ?? '') });
+    return new Response('ok', { status: 200 });
+  }) as typeof globalThis.fetch;
+
+  try {
+    const internalSent = await notifySlackOfApplyLead({
+      name: 'Arnel',
+      email: 'arnel@loudface.co',
+      website: 'https://loudface.co',
+      revenue: '1m_plus',
+      vertical: 'info',
+    });
+    assert.equal(internalSent, false);
+    assert.equal(calls.length, 0, 'internal @loudface.co apply test must never post to Slack');
+
+    const externalSent = await notifySlackOfApplyLead({
+      name: 'Sam Lee',
+      email: 'sam@yourcompany.com',
+      website: 'https://yourcompany.com',
+      revenue: '100k_250k',
+      vertical: 'legal',
+      utm: { utm_campaign: 'law_q4' },
+    });
+    assert.equal(externalSent, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://hooks.slack.com/services/T/B/APPLY');
+    assert.match(calls[0].body, /sam@yourcompany\.com/);
+    assert.match(calls[0].body, /\/apply\/legal/);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevWebhook === undefined) delete process.env.SLACK_LEADS_WEBHOOK_URL;
+    else process.env.SLACK_LEADS_WEBHOOK_URL = prevWebhook;
+  }
+
+  const { readFile } = await import('node:fs/promises');
+  const routeSrc = await readFile(new URL('../../app/api/apply/route.ts', import.meta.url), 'utf8');
+  assert.match(routeSrc, /notifySlackOfApplyLead\(/);
+  assert.doesNotMatch(routeSrc, /isTrackingAllowedServer/, 'apply_submitted carries no PII and must not be gated by cookie consent');
 });

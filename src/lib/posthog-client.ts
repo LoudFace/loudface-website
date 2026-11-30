@@ -1,5 +1,12 @@
 import type { PostHog } from 'posthog-js';
-import { isTrackingAllowed } from './consent';
+import {
+  getStoredConsent,
+  hasGPCSignal,
+  POSTHOG_MEMORY_MODE,
+  POSTHOG_MODE_ATTR,
+  regionRequiresConsent,
+  resolvePostHogMode,
+} from './consent';
 
 const HOMEPAGE_HERO_FLAG = 'homepage-hero-argument';
 
@@ -30,21 +37,33 @@ export function ensurePostHog(): Promise<PostHog | null> {
     return Promise.resolve(null);
   }
 
-  // Consent gate — every caller (provider, form submits) funnels through
-  // here, so this one check covers them all. Deliberately NOT cached:
-  // the next call after the visitor grants consent initializes normally.
-  if (!posthogPromise && !isTrackingAllowed()) {
+  // Consent / persistence policy — every caller (provider, form submits) funnels
+  // through here. Deliberately NOT cached when disabled: the next call after the
+  // visitor grants consent (or navigates to a cookieless memory surface like /audit)
+  // initializes normally.
+  const mode = resolvePostHogMode({
+    storedConsent: getStoredConsent(),
+    gpc: hasGPCSignal(),
+    regionRequiresConsent: regionRequiresConsent(),
+    allowMemoryOnly:
+      typeof document !== 'undefined' &&
+      document.querySelector(`[${POSTHOG_MODE_ATTR}="${POSTHOG_MEMORY_MODE}"]`) !== null,
+  });
+  if (!posthogPromise && mode === 'disabled') {
     return Promise.resolve(null);
   }
 
   if (!posthogPromise) {
+    const memoryOnly = mode === 'memory';
     posthogPromise = import('posthog-js').then(({ default: posthog }) => {
       if (!posthog.__loaded) {
         // The proxy creates this ID before the server renders the homepage.
         // Bootstrap prevents browser events from splitting onto a second user.
         // The homepage also exposes the exact variant from its initial HTML so
         // the browser records the server's choice instead of evaluating again.
-        const distinctId = document.querySelector('[data-lf-did]')?.getAttribute('data-lf-did') || undefined;
+        const distinctId = memoryOnly
+          ? undefined
+          : document.querySelector('[data-lf-did]')?.getAttribute('data-lf-did') || undefined;
         const heroVariantValue = document.querySelector('[data-lf-hv]')?.getAttribute('data-lf-hv');
         const heroVariant =
           heroVariantValue === 'control' || heroVariantValue === 'test' ? heroVariantValue : undefined;
@@ -53,6 +72,7 @@ export function ensurePostHog(): Promise<PostHog | null> {
         posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY!, {
           api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
           ui_host: 'https://us.posthog.com',
+          ...(memoryOnly ? { persistence: 'memory' as const } : {}),
           bootstrap: distinctId
             ? {
                 distinctID: distinctId,
@@ -63,29 +83,10 @@ export function ensurePostHog(): Promise<PostHog | null> {
             : undefined,
           capture_pageview: false,
           capture_pageleave: true,
-          // 'always', not 'identified_only'. Under identified_only PostHog creates a
-          // person profile only once someone identifies (a form submit), so every
-          // anonymous visitor carries no person properties at all — including
-          // $initial_referring_domain, the field that records where someone first
-          // arrived from. Measured 2026-08-26: only 1,738 of 44,713 events over 90
-          // days carried it, 3.9%. Everything without it defaults to "direct", which
-          // is why the channel breakdown reported ~12,400 visitors as direct while
-          // the per-event referrer showed 11,227 arriving from Google.
-          //
-          // Two things depended on that field and both were wrong because of this:
-          // "which channel produced a booked call" (it answered 1 of 57 from AI, an
-          // artifact of the empty field), and the "where your visitors came from"
-          // panel on the client reports we send.
-          //
-          // This is the mechanism PostHog provides for the question, not a
-          // workaround: $initial_referring_domain and the rest of the $initial_*
-          // family are PostHog-managed person properties that populate on first
-          // touch and persist across sessions. Cost note: PostHog charges more for
-          // events with person processing, so this raises analytics spend by design.
-          // Consent is unaffected — posthog-js still only loads after consent and
-          // first interaction (see PostHogProvider), so no profile exists for anyone
-          // who has not already opted in.
-          person_profiles: 'always',
+          // 'always', not 'identified_only' for consented/opt-out sessions so
+          // $initial_referring_domain populates on first touch; cookieless memory
+          // sessions stay 'identified_only' to avoid per-reload anonymous profiles.
+          person_profiles: memoryOnly ? 'identified_only' : 'always',
           // Session recording is deliberately NOT configured here. PostHog's own
           // project settings own that policy — duplicating the switch in code made
           // the dashboard lie about whether recording was running.

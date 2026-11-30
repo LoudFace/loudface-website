@@ -10,10 +10,11 @@
 // copy is derived from `step.sendAt` (never the cron tick `now`), so retries never drift across
 // midnight under the same Idempotency-Key.
 //
-// BOOKED_CALL_SEQUENCE decides what the cron does: "live" sends, anything else only reports what it
-// would send. BOOKED_CALL_SEQUENCE_SINCE (ISO time of the switch-on) starts the plan of a call
-// booked before then at the switch-on, so nothing counts as overdue.
+// BOOKED_CALL_SEQUENCE defaults to live sending unless explicitly paused ("off" or "dry_run").
+// BOOKED_CALL_SEQUENCE_SINCE (ISO time of the switch-on) starts the plan of a call booked before
+// then at the switch-on, so nothing counts as overdue.
 
+import { createHash } from 'node:crypto';
 import { buildParts, companyName } from './booked-call-email';
 import { SEQUENCE_EMAILS, type SequenceEmailNumber, type SequenceLead, type Vertical } from './booked-call-sequence-emails';
 import { getRedis } from './audit/pipeline';
@@ -31,8 +32,8 @@ export type LeadBooking = {
   /** The page the booking was made on (/apply bookings only). */
   src?: string;
   joinUrl?: string;
-  /** A moved call: its nurture emails went out for the first booking already. */
-  rescheduled?: boolean;
+  /** Prior Cal.com booking UID when rescheduled; used alongside lead-email dedupe so unsent nurture steps still send. */
+  rescheduledFromUid?: string;
 };
 
 export type PlannedEmail = { n: SequenceEmailNumber; sendAt: Date; until: Date };
@@ -53,8 +54,23 @@ const WAKING_UNTIL = 19;
 const WAKING_WINDOW_END = 20;
 const MAX_PLAN_DAYS = 31;
 const NURTURE_EMAILS = [2, 3, 4] as const;
+const NURTURE_EMAIL_SET = new Set<SequenceEmailNumber>(NURTURE_EMAILS);
 const SENT_KEY_PREFIX = 'booked-call-seq:sent:';
 const SENT_KEY_TTL_SECONDS = 7 * 24 * 60 * 60;
+const NURTURE_SENT_KEY_TTL_SECONDS = 30 * 24 * 60 * 60;
+const LIVE_SEQUENCE_MODES = new Set(['live', 'true', '1']);
+const PAUSED_SEQUENCE_MODES = new Set(['off', 'dry_run', 'dry-run', 'false', '0']);
+
+/**
+ * Sending is enabled by default unless BOOKED_CALL_SEQUENCE explicitly pauses it ('off' or 'dry_run').
+ * Throws loudly on unrecognized values so a misconfigured pause flag never silently sends live mail.
+ */
+export function isSequenceLive(envValue = process.env.BOOKED_CALL_SEQUENCE): boolean {
+  const normalized = envValue?.trim().toLowerCase();
+  if (!normalized || LIVE_SEQUENCE_MODES.has(normalized)) return true;
+  if (PAUSED_SEQUENCE_MODES.has(normalized)) return false;
+  throw new Error(`Unrecognized BOOKED_CALL_SEQUENCE value: ${JSON.stringify(envValue)}`);
+}
 
 // ---------- time in the lead's zone ----------
 
@@ -148,7 +164,8 @@ function callIsAt(startTime: string, sendAt: Date, zone: string): SequenceLead['
  * Fixed moments:
  * - 5 (tomorrow): 24 hours before, when the call was booked at least 30 hours ahead.
  * - 6 (one hour): 60 minutes before, always.
- * Free moments, for 2, 3 and 4 in that order (a rebooked call skips them; the lead had them already):
+ * Free moments, for 2, 3 and 4 in that order (rescheduled calls still plan them, and runSequence
+ * skips only the nurture steps that were actually sent for the lead or prior booking):
  * - Three or more weekday 09:00 slots between 10 hours after booking and 36 hours before the call:
  *   2 on the first, 4 on the last, 3 in the middle.
  * - Fewer: spread evenly between 08:00 and 19:00 on any day, from two hours after booking to two
@@ -168,27 +185,25 @@ export function planFor(b: LeadBooking, armedAt: Date): PlannedEmail[] {
   fixed.push({ n: 6, sendAt: new Date(start.getTime() - HOUR), until: new Date(start.getTime() - 10 * 60_000) });
 
   const plan: PlannedEmail[] = [];
-  if (!b.rescheduled) {
-    const mornings = morningSlots(
-      new Date(armedAt.getTime() + MORNINGS_FROM_BOOKING),
-      new Date(start.getTime() - MORNINGS_UNTIL_CALL),
-      zone,
-    );
-    const chosen = mornings.length >= NURTURE_EMAILS.length
-      ? [mornings[0], mornings[Math.round((mornings.length - 1) / 2)], mornings[mornings.length - 1]]
-      : spreadSlots(
-          new Date(armedAt.getTime() + NURTURE_GAP),
-          new Date(fixed[0].sendAt.getTime() - NURTURE_GAP),
-          zone,
-        );
-    for (let i = 0; i < chosen.length; i++) {
-      const sendAt = chosen[i];
-      const next = chosen[i + 1] ?? fixed[0].sendAt;
-      const p = zoneParts(sendAt, zone);
-      const wakingEnd = atZoneTime(p.y, p.m, p.d, WAKING_WINDOW_END, zone);
-      const until = new Date(Math.min(sendAt.getTime() + NURTURE_WINDOW, wakingEnd.getTime(), next.getTime() - 60_000));
-      plan.push({ n: NURTURE_EMAILS[i], sendAt, until });
-    }
+  const mornings = morningSlots(
+    new Date(armedAt.getTime() + MORNINGS_FROM_BOOKING),
+    new Date(start.getTime() - MORNINGS_UNTIL_CALL),
+    zone,
+  );
+  const chosen = mornings.length >= NURTURE_EMAILS.length
+    ? [mornings[0], mornings[Math.round((mornings.length - 1) / 2)], mornings[mornings.length - 1]]
+    : spreadSlots(
+        new Date(armedAt.getTime() + NURTURE_GAP),
+        new Date(fixed[0].sendAt.getTime() - NURTURE_GAP),
+        zone,
+      );
+  for (let i = 0; i < chosen.length; i++) {
+    const sendAt = chosen[i];
+    const next = chosen[i + 1] ?? fixed[0].sendAt;
+    const p = zoneParts(sendAt, zone);
+    const wakingEnd = atZoneTime(p.y, p.m, p.d, WAKING_WINDOW_END, zone);
+    const until = new Date(Math.min(sendAt.getTime() + NURTURE_WINDOW, wakingEnd.getTime(), next.getTime() - 60_000));
+    plan.push({ n: NURTURE_EMAILS[i], sendAt, until });
   }
 
   return [...plan, ...fixed];
@@ -266,6 +281,7 @@ export function toLeadBooking(c: CalBooking): LeadBooking | null {
   // LoudFace team tests and bookings marked "(ignore)" are never leads.
   if (isInternalEmail(email) || /\(ignore\)/i.test(guest?.name ?? '')) return null;
   const f = c.bookingFieldsResponses ?? {};
+  const rescheduledFromUid = str(c.rescheduledFromUid) ?? str(c.fromReschedule);
   return {
     uid: c.uid,
     email,
@@ -276,7 +292,7 @@ export function toLeadBooking(c: CalBooking): LeadBooking | null {
     company: str(f['company-name']) ?? str(f.website),
     src: str(c.metadata?.src),
     joinUrl: [c.meetingUrl, c.location].find((v): v is string => typeof v === 'string' && v.startsWith('https://')),
-    rescheduled: Boolean(c.rescheduledFromUid || c.fromReschedule),
+    ...(rescheduledFromUid ? { rescheduledFromUid } : {}),
   };
 }
 
@@ -302,9 +318,15 @@ export function idempotencyKeyFor(uid: string, n: SequenceEmailNumber): string {
   return `booked-call-${n}-${uid}`;
 }
 
+/** Lead-scoped dedupe key for nurture steps (2, 3, 4) so reschedules skip only steps actually sent. */
+export function nurtureSentKeyFor(email: string, n: SequenceEmailNumber): string {
+  const hash = createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 24);
+  return `booked-call-nurture-${n}-${hash}`;
+}
+
 export interface SequenceSentStore {
   has(key: string): Promise<boolean>;
-  mark(key: string): Promise<void>;
+  mark(key: string, ttlSeconds?: number): Promise<void>;
 }
 
 /**
@@ -332,11 +354,11 @@ function createRedisSentStore(): SequenceSentStore {
         return false;
       }
     },
-    async mark(key: string): Promise<void> {
+    async mark(key: string, ttlSeconds = SENT_KEY_TTL_SECONDS): Promise<void> {
       if (!checkConfigured()) return;
       try {
         const redis = await getRedis();
-        await redis.set(`${SENT_KEY_PREFIX}${key}`, '1', { EX: SENT_KEY_TTL_SECONDS });
+        await redis.set(`${SENT_KEY_PREFIX}${key}`, '1', { EX: ttlSeconds });
       } catch (error) {
         console.warn(`[booked-call-sequence] Redis write failed for ${key}:`, error);
       }
@@ -346,7 +368,10 @@ function createRedisSentStore(): SequenceSentStore {
 
 async function send(b: LeadBooking, n: SequenceEmailNumber, lead: SequenceLead): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) return false;
+  if (!apiKey) {
+    console.error(`[booked-call-sequence] RESEND_API_KEY is not set; refusing to send email ${n} for ${b.uid}`);
+    return false;
+  }
   const email = SEQUENCE_EMAILS[n](lead);
   if (email.html.includes('{{')) {
     console.error(`[booked-call-sequence] unfilled placeholder in email ${n}, refusing to send`);
@@ -378,7 +403,7 @@ export type RunSequenceDeps = {
 
 /** One cron tick. Sends each email whose moment has come and whose window has not closed. */
 export async function runSequence(now = new Date(), deps: RunSequenceDeps = {}): Promise<RunReport> {
-  const live = deps.live ?? (process.env.BOOKED_CALL_SEQUENCE === 'live');
+  const live = deps.live ?? isSequenceLive();
   const report: RunReport = { live, bookings: 0, sent: [], due: [], failed: [], alreadySent: [] };
   const since = deps.since !== undefined
     ? deps.since
@@ -398,9 +423,22 @@ export async function runSequence(now = new Date(), deps: RunSequenceDeps = {}):
       if (!lead) continue;
       const tag = `${b.uid}#${step.n}`;
       const key = idempotencyKeyFor(b.uid, step.n);
-      if (live && await sentStore.has(key)) {
-        report.alreadySent.push(tag);
-        continue;
+      const isNurture = NURTURE_EMAIL_SET.has(step.n);
+      const nurtureKey = isNurture ? nurtureSentKeyFor(b.email, step.n) : null;
+      const priorBookingKey = isNurture && b.rescheduledFromUid ? idempotencyKeyFor(b.rescheduledFromUid, step.n) : null;
+      if (live) {
+        const dedupeKeys = [key, ...(nurtureKey ? [nurtureKey] : []), ...(priorBookingKey ? [priorBookingKey] : [])];
+        let sentBefore = false;
+        for (const dedupeKey of dedupeKeys) {
+          if (await sentStore.has(dedupeKey)) {
+            sentBefore = true;
+            break;
+          }
+        }
+        if (sentBefore) {
+          report.alreadySent.push(tag);
+          continue;
+        }
       }
       report.due.push(tag);
       if (!live) continue;
@@ -410,12 +448,16 @@ export async function runSequence(now = new Date(), deps: RunSequenceDeps = {}):
       });
       if (ok) {
         await sentStore.mark(key);
+        if (nurtureKey) await sentStore.mark(nurtureKey, NURTURE_SENT_KEY_TTL_SECONDS);
         report.sent.push(tag);
       } else {
         report.failed.push(tag);
       }
     }
   }
-  console.log(`[booked-call-sequence] ${live ? 'live' : 'switched off'}: ${report.bookings} upcoming, due ${report.due.join(', ') || 'none'}`);
+  console.log(`[booked-call-sequence] ${live ? 'live' : 'paused'}: ${report.bookings} upcoming, due ${report.due.join(', ') || 'none'}`);
+  if (report.failed.length > 0) {
+    console.error(`[booked-call-sequence] failed sends: ${report.failed.join(', ')}`);
+  }
   return report;
 }

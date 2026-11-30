@@ -13,8 +13,6 @@ import { IP_PATTERN } from './client-ip';
 const META_GRAPH_API_VERSION = 'v25.0';
 /** Required by Meta whenever action_source is 'website'. Bookings start from the Cal modal. */
 const EVENT_SOURCE_URL = 'https://www.loudface.co/contact';
-/** Meta refuses website events older than 7 days, so an approval later than this is not sent. */
-export const MAX_EVENT_AGE_SECONDS = 7 * 24 * 60 * 60;
 /** Slack refuses request timestamps older than 5 minutes as replays. */
 const SLACK_MAX_SKEW_SECONDS = 5 * 60;
 
@@ -93,18 +91,14 @@ export function parsePrepared(value: string): PreparedSchedule | undefined {
   }
 }
 
-export function isTooOld(prepared: PreparedSchedule, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
-  return nowSeconds - prepared.t > MAX_EVENT_AGE_SECONDS;
-}
-
-/** The request body for one approved Schedule. Pure, so the shape is tested without the network. */
-export function buildScheduleEvent(prepared: PreparedSchedule, testEventCode?: string) {
+/** The request body for one Schedule event. Pure, so the shape is tested without the network. */
+export function buildScheduleEvent(prepared: PreparedSchedule, testEventCode?: string, eventTime?: number) {
   const { id, t, fbp, fbc, ua, ip, src, ...hashed } = prepared;
   return {
     data: [
       {
         event_name: 'Schedule',
-        event_time: t,
+        event_time: eventTime !== undefined ? Math.floor(eventTime) : t,
         event_id: id,
         action_source: 'website',
         event_source_url: src ?? EVENT_SOURCE_URL,
@@ -123,19 +117,25 @@ export function buildScheduleEvent(prepared: PreparedSchedule, testEventCode?: s
 
 export type MetaSendResult = { ok: true; received: number } | { ok: false; reason: string };
 
-/** Sends one approved Schedule event. event_time is when the call was booked, not when it was approved. */
-export async function sendApprovedSchedule(prepared: PreparedSchedule): Promise<MetaSendResult> {
+/**
+ * Sends one approved Schedule event at qualification time (`nowSeconds`), preserving the booking's
+ * fbc, fbp and hashed match fields so Meta attributes it back to the original ad click even when
+ * the call was booked 8–14 days ahead.
+ */
+export async function sendApprovedSchedule(
+  prepared: PreparedSchedule,
+  nowSeconds = Math.floor(Date.now() / 1000)
+): Promise<MetaSendResult> {
   const pixelId = process.env.META_PIXEL_ID;
   const accessToken = process.env.META_CAPI_ACCESS_TOKEN;
   if (!pixelId || !accessToken) return { ok: false, reason: 'META_PIXEL_ID or META_CAPI_ACCESS_TOKEN is not set' };
-  if (isTooOld(prepared)) return { ok: false, reason: 'booked more than 7 days ago; Meta refuses events that old' };
 
   const testCode = process.env.META_CAPI_TEST_EVENT_CODE;
   try {
     const response = await fetch(`https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(pixelId)}/events`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify(buildScheduleEvent(prepared, testCode)),
+      body: JSON.stringify(buildScheduleEvent(prepared, testCode, nowSeconds)),
       signal: AbortSignal.timeout(10000),
     });
     const text = await response.text();
@@ -183,11 +183,13 @@ export function bookingPhone(responses: Record<string, { value?: unknown }> | un
 // so fbp proves nothing. Organic bookings still reach #new-leads; they never reach Meta.
 const APPLY_EVENT_TYPE_ID = 7718812;
 const APPLY_EVENT_TYPE_SLUG = 'loudface-intro-call-apply';
+const META_UTM_SOURCE_PATTERN = /^(facebook|instagram|fb|ig|meta)([-_.\s]?(ads?|paid|social|com))?$/i;
+const PAID_UTM_MEDIUM_PATTERN = /^(paid([-_\s]?social)?|paidsocial|social[-_\s]?paid|cpc|ppc|cpm|meta[-_\s]?ads?)$/i;
 export function isMetaAdBooking(input: { eventTypeId?: number; eventTypeSlug?: string; fbc?: string; utmSource?: string; utmMedium?: string }): boolean {
   if (input.eventTypeId === APPLY_EVENT_TYPE_ID || input.eventTypeSlug === APPLY_EVENT_TYPE_SLUG) return true;
   if (input.fbc && input.fbc.trim()) return true;
-  if (/^(facebook|instagram|fb|ig|meta)$/i.test(input.utmSource ?? '')) return true;
-  return /^(paid|paid_social|cpc|ppc)$/i.test(input.utmMedium ?? '');
+  if (META_UTM_SOURCE_PATTERN.test((input.utmSource ?? '').trim())) return true;
+  return PAID_UTM_MEDIUM_PATTERN.test((input.utmMedium ?? '').trim());
 }
 
 export type ApprovalCard = {
@@ -228,7 +230,7 @@ export function approvalBlocks(card: ApprovalCard, prepared: PreparedSchedule): 
     ...(answers.length ? [{ type: 'section', fields: answers }] : []),
     {
       type: 'context',
-      elements: [{ type: 'mrkdwn', text: 'After the call: ✅ tells Meta this was a qualified call (Schedule). ❌ sends nothing. Mark within 7 days of booking.' }],
+      elements: [{ type: 'mrkdwn', text: 'After the call: ✅ tells Meta this was a qualified call (Schedule). ❌ sends nothing.' }],
     },
     {
       type: 'actions',
