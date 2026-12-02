@@ -134,8 +134,8 @@ export function PitchExpectations({ index, outcomeNoun }: { index: number; outco
 const YEARS = [
   { year: '2019', lead: 'Arnel starts LoudFace,', rest: 'betting on Webflow before most agencies had heard of it.' },
   { year: '2022', lead: 'SEO and conversion fold into every build.', rest: 'Growth becomes the retainer, not an upsell.' },
-  { year: '2024', lead: 'Webflow Enterprise Partner,', rest: 'one of a small number worldwide.' },
-  { year: '2026', lead: 'AI-search visibility joins the stack.', rest: '200+ sites shipped, 50+ teams served.' },
+  { year: '2024', lead: 'Webflow Enterprise Partner,', rest: 'one of a small number worldwide. AI-search visibility joins the stack at the end of the year.' },
+  { year: '2026', lead: '200+ sites shipped, 50+ teams served.', rest: 'Brand, website, SEO and AI-search visibility run by one team.' },
 ];
 
 export function PitchStory({ index }: { index: number }) {
