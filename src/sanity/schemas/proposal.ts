@@ -169,6 +169,77 @@ const pricingTiersSection = defineType({
     sectionHeading,
     sectionBand,
     defineField({
+      name: 'anchor',
+      title: 'Anchor line above the tiers',
+      type: 'text',
+      rows: 2,
+    }),
+    defineField({
+      name: 'commitments',
+      title: 'Commitment tabs',
+      type: 'array',
+      description: 'Optional interactive commitment tabs (2-3 word labels, e.g. "3 months", "6 months", "12 months") shown above the pricing cards.',
+      validation: (rule) => rule.max(4),
+      of: [
+        defineArrayMember({
+          type: 'object',
+          name: 'commitmentOption',
+          fields: [
+            defineField({
+              name: 'label',
+              title: 'Tab label',
+              type: 'string',
+              description: 'Short label, e.g. "3 months", "6 months", "12 months".',
+              validation: (rule) =>
+                rule.required().custom((v) => (typeof v === 'string' && v.trim().length > 0) || 'Tab label cannot be blank.'),
+            }),
+            defineField({
+              name: 'months',
+              title: 'Term length (months)',
+              type: 'number',
+              validation: (rule) => rule.required().integer().min(1).max(36),
+            }),
+            defineField({
+              name: 'discountPct',
+              title: 'Term discount (%)',
+              type: 'number',
+              description: 'Whole percent off the standard monthly rate for this term (0 for standard).',
+              initialValue: 0,
+              validation: (rule) => rule.integer().min(0).max(95),
+            }),
+          ],
+          preview: {
+            select: { title: 'label', months: 'months', discountPct: 'discountPct' },
+            prepare: ({ title, months, discountPct }) => ({
+              title: title || `${months} months`,
+              subtitle: discountPct ? `${discountPct}% off` : 'Standard rate',
+            }),
+          },
+        }),
+      ],
+    }),
+    defineField({
+      name: 'upfrontDiscountPct',
+      title: 'Upfront payment extra discount (%)',
+      type: 'number',
+      description: 'Adds a Paid monthly / Paid upfront toggle when set above 0 (requires at least one commitment tab).',
+      validation: (rule) =>
+        rule
+          .integer()
+          .min(0)
+          .max(95)
+          .custom((value, context) => {
+            if (!value) return true;
+            const parent = context.parent as { commitments?: Array<{ discountPct?: number }> } | undefined;
+            const terms = parent?.commitments ?? [];
+            if (terms.length === 0) return 'Add at least one commitment tab before setting an upfront discount.';
+            if (terms.some((t) => (t.discountPct ?? 0) + value > 95)) {
+              return 'Combined term and upfront discount cannot exceed 95%.';
+            }
+            return true;
+          }),
+    }),
+    defineField({
       name: 'tiers',
       title: 'Tiers',
       type: 'array',

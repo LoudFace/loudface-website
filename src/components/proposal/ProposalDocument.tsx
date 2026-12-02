@@ -4,6 +4,8 @@ import type { PortableTextBlock } from '@portabletext/types';
 import type { Proposal, ProposalBand, ProposalSection } from '@/sanity/lib/proposalsClient';
 import { ProofRail, ProofSection, isProofSection } from './ProposalSocialProof';
 import { ProposalCaseProof } from './ProposalCaseProof';
+import { ProposalPricing } from './ProposalPricing';
+import { hasDynamicTier } from '@/lib/proposal-pricing';
 import { EngagementLoopPlate, PlateDefs } from './ProposalFigures';
 import { ProposalLogoStrip } from './ProposalLogoStrip';
 import { HowWeWorkRing } from './HowWeWorkRing';
@@ -113,11 +115,26 @@ function TableBlock({ section }: { section: Extract<ProposalSection, { _type: 't
 
 function PricingBlock({
   section,
+  clientName,
   dark = false,
 }: {
   section: Extract<ProposalSection, { _type: 'pricingTiersSection' }>;
+  clientName: string;
   dark?: boolean;
 }) {
+  if (hasDynamicTier(section.tiers ?? [], section.commitments)) {
+    return (
+      <ProposalPricing
+        clientName={clientName}
+        anchor={section.anchor}
+        tiers={section.tiers ?? []}
+        commitments={section.commitments}
+        upfrontDiscountPct={section.upfrontDiscountPct}
+        note={section.note}
+        tone={dark ? 'dark' : 'light'}
+      />
+    );
+  }
   return (
     <>
       {section.anchor && (
@@ -275,7 +292,7 @@ export function SectionBody({
     case 'tableSection':
       return <TableBlock section={section} />;
     case 'pricingTiersSection':
-      return <PricingBlock section={section} dark={dark} />;
+      return <PricingBlock section={section} clientName={clientName} dark={dark} />;
     case 'timelineSection':
       return section.variant === 'engagementLoop'
         ? <EngagementLoopBlock section={section} clientName={clientName} />
@@ -302,17 +319,6 @@ export function SectionBody({
 }
 
 /* ── Document ─────────────────────────────────────────────────────────── */
-
-function formatDate(value: string): string {
-  const parsed = Date.parse(`${value}T12:00:00Z`);
-  if (!Number.isFinite(parsed)) return value;
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(parsed);
-}
 
 export function ProposalDocument({
   proposal,
@@ -537,7 +543,7 @@ export function ProposalDocument({
       <footer className="border-t border-white/10 bg-night px-5 py-10 text-white/60 sm:px-8">
         <div className={`flex flex-wrap items-baseline justify-between gap-3 text-[13px] ${hasRail ? 'mx-auto max-w-[1180px]' : 'mx-auto max-w-4xl'}`}>
           <p>
-            Prepared by LoudFace for {proposal.clientName}. Confidential. Please don't share it outside your team.
+            Prepared by LoudFace for {proposal.clientName}. Confidential. Please don&apos;t share it outside your team.
           </p>
           {proposal.contactEmail && (
             <a href={`mailto:${proposal.contactEmail}`} className="font-medium text-white">

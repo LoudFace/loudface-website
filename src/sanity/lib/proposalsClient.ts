@@ -2,6 +2,9 @@ import 'server-only';
 import { createClient } from 'next-sanity';
 import type { PortableTextBlock } from '@portabletext/types';
 import type { PrivateDocMetadata } from '@/lib/private-doc-unlock';
+import type { ProposalCommitmentOption } from '@/lib/proposal-pricing';
+
+export type { ProposalCommitmentOption };
 
 /**
  * The PRIVATE proposals dataset — server only.
@@ -179,6 +182,8 @@ export type ProposalSection =
       heading?: string;
       band?: ProposalBand;
       tiers: ProposalTier[];
+      commitments?: ProposalCommitmentOption[];
+      upfrontDiscountPct?: number;
       anchor?: string;
       note?: string;
     }
@@ -452,6 +457,8 @@ const CONTENT_QUERY = `*[_type == "proposal" && token == $token][0]{
     ...,
     rows[]{ _key, cells },
     tiers[]{ _key, name, price, wasPrice, cadence, description, recommended },
+    commitments[]{ _key, label, months, discountPct },
+    upfrontDiscountPct,
     items[]{ _key, label, body, lead, text, kind },
     illustrativeExample{
       label, goal, outcome, returnLabel,
