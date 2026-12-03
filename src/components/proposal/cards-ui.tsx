@@ -25,3 +25,18 @@ export function Tick() {
     </span>
   );
 }
+
+/* Each table column is sized by its own content, never by its position.
+   A column whose every cell is short (a number, "Month 2") stays on one
+   line; any column with prose wraps, with a floor so it never shrinks to a
+   word per line. Headers always wrap. Before 4 Nov 2026 the last column
+   never wrapped, so a sentence there ran off the card. */
+const SHORT_CELL = 16;
+export const PROSE_COLUMN = 'min-w-[200px]';
+export function columnFit(block: { columns?: string[]; rows?: { cells: string[] }[] }) {
+  return (block.columns ?? []).map((_, i) => {
+    const longest = Math.max(0, ...(block.rows ?? []).map((r) => (r.cells[i] ?? '').length));
+    if (longest <= SHORT_CELL) return 'whitespace-nowrap';
+    return longest > 60 ? PROSE_COLUMN : 'min-w-[120px]';
+  });
+}

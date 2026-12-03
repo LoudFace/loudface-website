@@ -1,7 +1,11 @@
 'use client';
 
 import { curveCatmullRom } from '@visx/curve';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+
+/** True once the page runs in the browser, false in the server render: the charts draw only after hydration. */
+const noSubscribe = () => () => {};
+const useHydrated = () => useSyncExternalStore(noSubscribe, () => true, () => false);
 import {
   Background,
   Bar,
@@ -171,15 +175,10 @@ function RingPanel({ panel }: { panel: Panel }) {
 function PanelCard({ panel, mounted, compact }: { panel: Panel; mounted: boolean; compact?: boolean }) {
   return (
     <figure className={`${card} flex min-w-0 flex-col p-5 sm:p-6`} data-print-keep>
-      <figcaption className="mb-4">
-        <div className="flex items-baseline justify-between gap-4">
-          <p className="text-[15px] font-medium text-surface-950">{panel.title}</p>
-          {panel.headline && (
-            <p className="proposal-num shrink-0 text-[26px] font-medium leading-none tracking-[-0.03em] text-primary-700">
-              {panel.headline}
-            </p>
-          )}
-        </div>
+      {/* The number leads and the label sits under it: side by side, a long label wrapped to four lines beside it. */}
+      <figcaption className="mb-5">
+        {panel.headline && <p className="proposal-num text-[34px] font-medium leading-none tracking-[-0.03em] text-primary-700">{panel.headline}</p>}
+        <p className={`${panel.headline ? 'mt-2.5' : ''} text-[14.5px] font-medium leading-snug text-surface-800`}>{panel.title}</p>
       </figcaption>
       <div className="inb min-w-0">
         {mounted &&
@@ -191,14 +190,13 @@ function PanelCard({ panel, mounted, compact }: { panel: Panel; mounted: boolean
             <Bars panel={panel} horizontal={panel.kind === 'hbars'} compact={compact} />
           ))}
       </div>
-      {panel.caption && <p className="mt-4 text-[13.5px] leading-snug text-surface-600">{panel.caption}</p>}
+      {panel.caption && <p className="mt-5 border-t border-surface-100 pt-4 text-[13.5px] leading-relaxed text-surface-500">{panel.caption}</p>}
     </figure>
   );
 }
 
 export function ProposalStandingCharts({ section }: { section: ChartsSection }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useHydrated();
 
   return (
     <>

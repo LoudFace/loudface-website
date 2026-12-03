@@ -10,6 +10,7 @@ import { EngagementLoopPlate, PlateDefs } from './ProposalFigures';
 import { ProposalLogoStrip } from './ProposalLogoStrip';
 import { HowWeWorkRing } from './HowWeWorkRing';
 import { AskAiBlock, ForecastBlock, GateBlock, MonthsBlock, StandingBlock, TracksBlock } from './ProposalBlocks';
+import { columnFit, PROSE_COLUMN } from './cards-ui';
 
 /**
  * The readable proposal. Server component, zero client JS — the only script on
@@ -67,6 +68,9 @@ export function SectionHeading({ children, dark = false }: { children: React.Rea
 
 function TableBlock({ section }: { section: Extract<ProposalSection, { _type: 'tableSection' }> }) {
   const columns = section.columns?.filter(Boolean) ?? [];
+  const fit = columnFit(section);
+  // Sentences in every column cannot be read sideways on a phone, so there each row stacks under its column names.
+  const stack = fit.length > 1 && fit.every((f) => f === PROSE_COLUMN);
   return (
     <>
       <div
@@ -74,9 +78,9 @@ function TableBlock({ section }: { section: Extract<ProposalSection, { _type: 't
         data-print-keep
         className="mt-5 overflow-x-auto rounded-xl border border-surface-200 bg-white shadow-[0_1px_2px_rgba(10,10,10,0.04)]"
       >
-        <table className="w-full border-collapse text-[14.5px]">
+        <table className={`w-full border-collapse text-[14.5px] ${stack ? 'max-sm:block' : ''}`}>
           {columns.length > 0 && (
-            <thead>
+            <thead className={stack ? 'max-sm:hidden' : undefined}>
               <tr>
                 {columns.map((column) => (
                   <th
@@ -90,16 +94,15 @@ function TableBlock({ section }: { section: Extract<ProposalSection, { _type: 't
               </tr>
             </thead>
           )}
-          <tbody>
+          <tbody className={stack ? 'max-sm:block' : undefined}>
             {section.rows?.map((row) => (
-              <tr key={row._key} className="border-b border-surface-200 last:border-b-0">
+              <tr key={row._key} className={`border-b border-surface-200 last:border-b-0 ${stack ? 'max-sm:block max-sm:py-2' : ''}`}>
                 {row.cells?.map((cell, index) => (
                   <td
                     key={index}
-                    className={`px-4 py-3 align-top text-surface-700 ${
-                      index === 0 ? 'font-medium text-surface-950 whitespace-nowrap' : ''
-                    }`}
+                    className={`px-4 py-3 align-top text-surface-700 ${stack ? 'max-sm:block max-sm:min-w-0 max-sm:py-1.5' : (fit[index] ?? '')} ${stack ? 'sm:min-w-[200px]' : ''} ${index === 0 ? 'font-medium text-surface-950' : ''}`}
                   >
+                    {stack && index > 0 && columns[index] && <span className="block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-surface-500 sm:hidden">{columns[index]}</span>}
                     {cell}
                   </td>
                 ))}

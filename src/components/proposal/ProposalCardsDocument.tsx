@@ -20,7 +20,7 @@ import { STRATEGY_HOUSE } from './strategy-house';
 import { ProposalTabs } from './ProposalTabs';
 import { ProposalPricing } from './ProposalPricing';
 import { hasDynamicTier } from '@/lib/proposal-pricing';
-import { card, H, page, panel, Tick } from './cards-ui';
+import { card, columnFit, H, page, panel, Tick } from './cards-ui';
 import { PitchExpectations, PitchStory, PitchWhyUs } from './ProposalPitch';
 
 /**
@@ -42,8 +42,9 @@ import { PitchExpectations, PitchStory, PitchWhyUs } from './ProposalPitch';
  *   bulletListSection every item a question → the call as a chat;
  *                    otherwise a 2×2 of cards.
  *   monthsSection    three cards stepping upward, the last one ringed.
- *   pricing (dark)   the recommended tier as a filled electric card.
- *   bullets (dark)   terms as cards, the "Next step" one in white.
+ *   pricing (dark)   ProposalPricing: plan cards, the recommended one filled
+ *                    electric, a custom-scope strip, and the term switch.
+ *   bullets (dark)   terms as hairline rows beside the white "Next step" card.
  * Anything else falls back to the classic block inside a card.
  */
 
@@ -59,7 +60,13 @@ function teamFromAbout() {
   };
   const people = [...t.people].sort((a, b) => rank(a.person) - rank(b.person));
   return {
-    leads: people.map((p) => ({ slug: slug(p.person), name: p.person, role: p.jobTitle, fact: p.fact, photo: personPhoto(slug(p.person)) })),
+    leads: people.map((p) => ({
+      slug: slug(p.person),
+      name: p.person,
+      role: p.jobTitle,
+      fact: p.fact,
+      photo: personPhoto(slug(p.person)),
+    })),
     bench: { heading: t.benchHeading, body: t.benchBody, roles: t.benchRoles },
   };
 }
@@ -342,7 +349,7 @@ function TickList({ items, className = 'space-y-2.5' }: { items: string[]; class
   return (
     <ul className={className}>
       {items.map((it) => (
-        <li key={it} className="flex gap-2.5 text-[14px] leading-snug text-surface-800">
+        <li key={it} className="flex gap-2.5 text-[14.5px] leading-[1.5] text-surface-800">
           <Tick />
           <span>{it}</span>
         </li>
@@ -351,61 +358,105 @@ function TickList({ items, className = 'space-y-2.5' }: { items: string[]; class
   );
 }
 
-/* Each table column is sized by its own content, never by its position.
-   A column whose every cell is short (a number, "Month 2") stays on one
-   line; any column with prose wraps, with a floor so it never shrinks to a
-   word per line. Headers always wrap. Before 4 Nov 2026 the last column
-   never wrapped, so a sentence there ran off the card. */
-const SHORT_CELL = 16;
-const PROSE_COLUMN = 'min-w-[200px]';
-function columnFit(block: ProposalStrategyBlock) {
-  return (block.columns ?? []).map((_, i) => {
-    const longest = Math.max(0, ...(block.rows ?? []).map((r) => (r.cells[i] ?? '').length));
-    if (longest <= SHORT_CELL) return 'whitespace-nowrap';
-    return longest > 60 ? PROSE_COLUMN : 'min-w-[120px]';
-  });
+/* A cell that opens with a share ("0 of 107 (0.0%)") gets a small bar under it,
+   so a column of shares reads at a glance; any other cell is plain text. */
+const SHARE = /^(\d[\d,]*) of (\d[\d,]*)\b([^]*)$/;
+
+function TableCell({ text }: { text: string }) {
+  const m = SHARE.exec(text);
+  const part = m ? Number(m[1].replace(/,/g, '')) : 0;
+  const whole = m ? Number(m[2].replace(/,/g, '')) : 0;
+  if (!m || whole === 0 || part > whole) return <>{text}</>;
+  return (
+    <>
+      <span className="font-semibold text-surface-950">
+        {m[1]} of {m[2]}
+      </span>
+      {m[3]}
+      <span aria-hidden="true" className="mt-2 block h-1.5 w-28 overflow-hidden rounded-full bg-surface-950/[0.07]">
+        <span className="block h-full rounded-full bg-primary-600" style={{ width: part ? `max(4px, ${(part / whole) * 100}%)` : 0 }} />
+      </span>
+    </>
+  );
 }
 
-function StrategyBlockBody({ block }: { block: ProposalStrategyBlock }) {
-  if (block.kind === 'table') {
-    const cols = block.columns ?? [];
-    const fit = columnFit(block);
-    // A table of sentences in every column cannot be read sideways on a
-    // phone, so there each row stacks: its first cell, then the others under
-    // their column names. Tables with any short column keep the scroll.
-    const stack = fit.length > 1 && fit.every((f) => f === PROSE_COLUMN);
-    const cellBlock = stack ? 'max-sm:block max-sm:px-5 max-sm:py-1.5' : '';
+type TableRows = NonNullable<ProposalStrategyBlock['rows']>;
+
+/** A table on a cards page: the strategy and audit tabs' tables and the deck's own table section. */
+function DataTable({ columns: cols, rows }: { columns: string[]; rows: TableRows }) {
+  const fit = columnFit({ columns: cols, rows });
+  const muted = (r: (typeof rows)[number]) => (r.tone === 'skip' ? 'text-surface-400' : '');
+  // Four or more columns of sentences squeeze each one to a few words a line,
+  // so such a table reads as labelled rows: the first cell as the row's
+  // title, the rest under their column names, two to a line.
+  if (cols.length >= 4 && fit.filter((f) => f !== 'whitespace-nowrap').length >= 3) {
     return (
-      <div className={`${card} overflow-x-auto`}>
-        <table className={`w-full border-collapse text-left text-[14px] leading-snug ${stack ? 'max-sm:block sm:min-w-[640px]' : 'min-w-[640px]'}`}>
-          <thead className={stack ? 'max-sm:hidden' : undefined}>
-            <tr className="border-b border-surface-200">
-              {cols.map((c, i) => (
-                <th key={c} scope="col" className={`px-4 py-3 text-[12px] font-medium text-surface-500 first:pl-5 last:pr-5 ${fit[i] === 'whitespace-nowrap' ? '' : fit[i]}`}>
-                  {c}
-                </th>
+      <div className={`${card} divide-y divide-surface-100`}>
+        {rows.map((r) => (
+          <div key={r._key} className={`grid gap-4 px-5 py-6 sm:px-7 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8 ${muted(r)}`}>
+            <p className={`text-[15.5px] font-semibold leading-snug ${r.tone === 'skip' ? '' : 'text-surface-950'}`}>{r.cells[0]}</p>
+            <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+              {r.cells.slice(1).map((cell, i) => (
+                <div key={cols[i + 1] ?? i}>
+                  <dt className="text-[12px] font-medium text-surface-500">{cols[i + 1]}</dt>
+                  <dd className={`mt-1 text-[14.5px] leading-relaxed ${r.tone === 'skip' ? '' : 'text-surface-700'}`}>
+                    <TableCell text={cell} />
+                  </dd>
+                </div>
               ))}
-            </tr>
-          </thead>
-          <tbody className={stack ? 'max-sm:block' : undefined}>
-            {(block.rows ?? []).map((r) => (
-              <tr key={r._key} className={`border-t border-surface-100 align-top first:border-t-0 ${stack ? 'max-sm:block max-sm:py-3' : ''} ${r.tone === 'skip' ? 'text-surface-400' : 'text-surface-700'}`}>
-                {r.cells.map((cell, i) => (
-                  <td
-                    key={i}
-                    className={`px-4 py-3 first:pl-5 last:pr-5 ${fit[i] ?? ''} ${cellBlock} ${i === 0 ? `font-medium ${r.tone === 'skip' ? '' : 'text-surface-950'}` : ''} proposal-num`}
-                  >
-                    {stack && i > 0 && <span className="block text-[12px] font-medium text-surface-500 sm:hidden">{cols[i]}</span>}
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </dl>
+          </div>
+        ))}
       </div>
     );
   }
+  // A table where no column is short (every column wraps) cannot be read
+  // sideways on a phone, so there each row stacks: its first cell, then the
+  // others under their column names. Tables with a short column keep the
+  // sideways scroll.
+  const stack = fit.length > 1 && fit.every((f) => f !== 'whitespace-nowrap');
+  const cellBlock = stack ? 'max-sm:block max-sm:px-5 max-sm:py-1.5' : '';
+  return (
+    <div className={`${card} overflow-x-auto`}>
+      <table className={`w-full border-collapse text-left text-[14.5px] leading-relaxed ${stack ? 'max-sm:block sm:min-w-[640px]' : 'min-w-[640px]'}`}>
+        <thead className={stack ? 'max-sm:hidden' : undefined}>
+          <tr className="border-b border-surface-200">
+            {cols.map((c, i) => (
+              <th
+                key={c}
+                scope="col"
+                className={`px-4 py-3.5 align-bottom text-[12px] font-medium leading-snug text-surface-500 first:pl-6 last:pr-6 ${fit[i] === 'whitespace-nowrap' ? '' : fit[i]}`}
+              >
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className={stack ? 'max-sm:block' : undefined}>
+          {rows.map((r) => (
+            <tr
+              key={r._key}
+              className={`border-t border-surface-100 align-top first:border-t-0 ${stack ? 'max-sm:block max-sm:py-3' : ''} ${muted(r) || 'text-surface-700'}`}
+            >
+              {r.cells.map((cell, i) => (
+                <td
+                  key={i}
+                  className={`px-4 py-5 first:pl-6 last:pr-6 ${fit[i] ?? ''} ${cellBlock} ${i === 0 ? `font-semibold leading-snug ${r.tone === 'skip' ? '' : 'text-surface-950'}` : ''} proposal-num`}
+                >
+                  {stack && i > 0 && <span className="block text-[12px] font-medium text-surface-500 sm:hidden">{cols[i]}</span>}
+                  {i === 0 ? cell : <TableCell text={cell} />}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function StrategyBlockBody({ block }: { block: ProposalStrategyBlock }) {
+  if (block.kind === 'table') return <DataTable columns={block.columns ?? []} rows={block.rows ?? []} />;
   if (block.kind === 'steps') {
     return (
       <div className={`grid gap-3 sm:grid-cols-2 ${(block.steps ?? []).length === 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'}`}>
@@ -701,50 +752,63 @@ function Bullets({ section, clientName }: { section: Sec<'bulletListSection'>; c
   );
 }
 
-/** `outcomesAbove`: the Today card already lists each month's outcome, so the month cards leave it out. */
+/** `outcomesAbove`: the Today card already lists each month's outcome, so the month rows leave it out.
+    One full-width row per month, its items two to a line: three narrow columns
+    turned each item into a column of three-word lines. */
 function Months({ section, outcomesAbove }: { section: Sec<'monthsSection'>; outcomesAbove: boolean }) {
   const months = section.months ?? [];
-  const lift = ['sm:mt-16', 'sm:mt-8', 'sm:mt-0'];
   return (
     <>
-      {section.intro && <p className="mt-2 text-[15px] text-surface-600">{section.intro}</p>}
-      <div className={`${panel} grid items-start gap-3 sm:grid-cols-3`}>
+      {section.intro && <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-surface-600">{section.intro}</p>}
+      <ol className={`${panel} space-y-3`}>
         {months.map((m, i) => (
-          <div key={m._key} className={`${card} p-5 ${months.length === 3 ? lift[i] : ''} ${i === months.length - 1 ? 'ring-1 ring-primary-600' : ''}`}>
-            <p className="text-[12.5px] font-medium text-primary-700">{m.label}</p>
-            <p className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-surface-950">{m.title}</p>
-            <ul className="mt-3 space-y-1.5">
-              {(m.items ?? []).map((it) => (
-                <li key={it} className="flex gap-2 text-[13.5px] leading-snug text-surface-700">
-                  <span aria-hidden="true" className="mt-[7px] h-1 w-1 flex-none rounded-full bg-primary-500" />
-                  <span>{it}</span>
-                </li>
-              ))}
-            </ul>
-            {m.proves && !outcomesAbove && <p className="mt-4 rounded-xl bg-primary-50 px-3 py-2.5 text-[13px] leading-snug text-primary-900">{m.proves}</p>}
-          </div>
+          <li key={m._key} className={`${card} grid gap-4 p-5 sm:p-7 lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-10`}>
+            <div>
+              <span
+                className={`proposal-num inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold ${i === months.length - 1 ? 'bg-primary-600 text-white' : 'bg-primary-50 text-primary-700'}`}
+              >
+                {m.label}
+              </span>
+              <p className="mt-3 text-[19px] font-semibold leading-snug tracking-[-0.02em] text-surface-950">{m.title}</p>
+              {m.proves && !outcomesAbove && <p className="mt-3 text-[13.5px] leading-snug text-primary-800">{m.proves}</p>}
+            </div>
+            <TickList items={m.items ?? []} className="space-y-3 self-start lg:pt-1" />
+          </li>
         ))}
-      </div>
-      {section.note && <p className="mt-4 text-[14.5px] text-surface-600">{section.note}</p>}
+      </ol>
+      {section.note && <p className="mt-4 max-w-[68ch] text-[14.5px] leading-relaxed text-surface-600">{section.note}</p>}
     </>
   );
 }
 
 /* ── dark close ───────────────────────────────────────────────────────── */
+/* The item whose lead starts "Next step" becomes the white card; its date, when the lead carries one, is the card's title. */
+const NEXT_STEP = /^next(?: step)?\s*[:.]?\s*/i;
+
 function Terms({ section }: { section: Sec<'bulletListSection'> }) {
+  const items = section.items ?? [];
+  const next = items.find((it) => NEXT_STEP.test(it.lead ?? ''));
+  const rest = items.filter((it) => it !== next);
+  const when = next?.lead?.replace(NEXT_STEP, '').replace(/\.$/, '').trim();
   return (
-    <div className="mt-6 rounded-[22px] border border-white/10 bg-white/[0.04] p-3 sm:p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {(section.items ?? []).map((it) => {
-          const next = it.lead?.toLowerCase().startsWith('next');
-          return (
-            <div key={it._key} className={`rounded-2xl p-5 ${next ? 'bg-white text-surface-950' : 'bg-white/[0.05] text-white'}`}>
-              {it.lead && <p className="text-[15px] font-semibold">{it.lead}</p>}
-              <p className={`mt-1.5 text-[14px] leading-relaxed ${next ? 'text-surface-600' : 'text-white/60'}`}>{it.text}</p>
+    <div className={`mt-8 grid gap-10 ${next ? 'lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-14' : ''}`}>
+      {rest.length > 0 && (
+        <dl className="divide-y divide-white/10 border-y border-white/10">
+          {rest.map((it) => (
+            <div key={it._key} className="grid gap-1.5 py-6 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-8">
+              <dt className="text-[15.5px] font-semibold leading-snug text-white">{it.lead}</dt>
+              <dd className="text-[15px] leading-relaxed text-white/65">{it.text}</dd>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </dl>
+      )}
+      {next && (
+        <div data-print-keep className="self-start rounded-[22px] bg-white p-7 text-surface-950 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)]">
+          <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-primary-600">Next step</p>
+          <p className="mt-3 text-[24px] font-medium leading-tight tracking-[-0.03em]">{when || next.lead}</p>
+          <p className="mt-3 text-[15px] leading-relaxed text-surface-600">{next.text}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -801,7 +865,16 @@ export function ProposalCardsDocument({ proposal }: { proposal: Proposal }) {
       );
     }
     if (section._type === 'designSliderSection') {
-      return <ProposalDesignSlider key={section._key} heading={section.heading} intro={section.intro} slugs={section.slugs} figmaUrl={section.figmaUrl} index={index} />;
+      return (
+        <ProposalDesignSlider
+          key={section._key}
+          heading={section.heading}
+          intro={section.intro}
+          slugs={section.slugs}
+          figmaUrl={section.figmaUrl}
+          index={index}
+        />
+      );
     }
     if (isProofSection(section)) return <ProofSection key={section._key} section={section} index={index} boxed />;
     let body: ReactNode;
@@ -840,6 +913,14 @@ export function ProposalCardsDocument({ proposal }: { proposal: Proposal }) {
               </div>
             </div>
           );
+        break;
+      case 'tableSection':
+        body = (
+          <div className={panel}>
+            <DataTable columns={section.columns?.filter(Boolean) ?? []} rows={section.rows ?? []} />
+            {section.note && <p className="px-2 pb-1 pt-3 text-[13px] leading-relaxed text-surface-500">{section.note}</p>}
+          </div>
+        );
         break;
       default:
         body = (
@@ -985,9 +1066,7 @@ export function ProposalCardsDocument({ proposal }: { proposal: Proposal }) {
 
       <footer className="border-t border-white/10 bg-night px-5 py-10 text-white/60 sm:px-8">
         <div className="mx-auto flex max-w-[1180px] flex-wrap items-baseline justify-between gap-3 text-[13px]">
-          <p>
-            Prepared by LoudFace for {proposal.clientName}. Confidential. Please don&apos;t share it outside your team.
-          </p>
+          <p>Prepared by LoudFace for {proposal.clientName}. Confidential. Please don&apos;t share it outside your team.</p>
           {proposal.contactEmail && (
             <a href={`mailto:${proposal.contactEmail}`} className="font-medium text-white">
               {proposal.contactEmail}

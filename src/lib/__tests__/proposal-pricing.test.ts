@@ -105,7 +105,8 @@ describe('tierSortValue', () => {
 });
 
 describe('computeTierPrice', () => {
-  const tier = { price: '$2,000', cadence: 'per month' };
+  // Above the $5,000 monthly floor, so every discount shows in full.
+  const tier = { price: '$20,000', cadence: 'per month' };
 
   it('returns static tier unchanged when no term is configured or price is missing', () => {
     const out = computeTierPrice({ price: '$1,800', wasPrice: '$2,400', cadence: 'per month' }, undefined, false, 3);
@@ -139,67 +140,122 @@ describe('computeTierPrice', () => {
   it('computes standard monthly, upfront, and multi-month commitments accurately', () => {
     const base = computeTierPrice(tier, SAMPLE_TERMS[0], false, 3);
     assert.deepEqual(base, {
-      price: '$2,000',
+      price: '$20,000',
       wasPrice: undefined,
-      cadence: 'per month · $4,000 over 2 months',
+      cadence: 'per month · $40,000 over 2 months',
       savingsLabel: undefined,
       dynamic: true,
     });
 
     const upfrontShort = computeTierPrice(tier, SAMPLE_TERMS[0], true, 3);
     assert.deepEqual(upfrontShort, {
-      price: '$1,940',
-      wasPrice: '$2,000',
-      cadence: 'per month · $3,880 upfront (2 mo)',
-      savingsLabel: 'Save $120 (3% off)',
+      price: '$19,400',
+      wasPrice: '$20,000',
+      cadence: 'per month · $38,800 upfront (2 mo)',
+      savingsLabel: 'Save $1,200 (3% off)',
       dynamic: true,
     });
 
     const midUpfront = computeTierPrice(tier, SAMPLE_TERMS[1], true, 3);
     assert.deepEqual(midUpfront, {
-      price: '$1,860',
-      wasPrice: '$2,000',
-      cadence: 'per month · $7,440 upfront (4 mo)',
-      savingsLabel: 'Save $560 (7% off)',
+      price: '$18,600',
+      wasPrice: '$20,000',
+      cadence: 'per month · $74,400 upfront (4 mo)',
+      savingsLabel: 'Save $5,600 (7% off)',
       dynamic: true,
     });
   });
 
   it('keeps monthly x months strictly equal to displayed total even with odd cents', () => {
     const term3: ProposalCommitmentOption = { _key: 'k3', label: '3 months', months: 3, discountPct: 10 };
-    const odd = computeTierPrice({ price: '$19.98', cadence: 'per month' }, term3, false, 0);
-    assert.equal(odd.price, '$17.98');
-    assert.equal(odd.cadence, 'per month · $53.94 over 3 months');
-    assert.equal(odd.savingsLabel, 'Save $6 (10% off)');
+    const odd = computeTierPrice({ price: '$19,999.98', cadence: 'per month' }, term3, false, 0);
+    assert.equal(odd.price, '$17,999.98');
+    assert.equal(odd.cadence, 'per month · $53,999.94 over 3 months');
+    assert.equal(odd.savingsLabel, 'Save $6,000 (10% off)');
   });
 
   it('keeps authored wasPrice anchor (including shorthand) and phrases badge as extra discount', () => {
-    const anchored = computeTierPrice({ price: '$1,800', wasPrice: '$4k', cadence: 'per month' }, SAMPLE_TERMS[1], true, 3);
-    assert.equal(anchored.wasPrice, '$4k');
-    assert.equal(anchored.savingsLabel, 'Save $504 (extra 7% off)');
+    const anchored = computeTierPrice({ price: '$18,000', wasPrice: '$40k', cadence: 'per month' }, SAMPLE_TERMS[1], true, 3);
+    assert.equal(anchored.wasPrice, '$40k');
+    assert.equal(anchored.savingsLabel, 'Save $5,040 (extra 7% off)');
   });
 
   it('preserves trailing qualifiers like + ad spend, plus VAT, or excluding VAT', () => {
     assert.equal(
-      computeTierPrice({ price: '$2,000', cadence: 'per month + ad spend' }, SAMPLE_TERMS[2], false, 3).cadence,
-      'per month · $14,720 over 8 months · + ad spend',
+      computeTierPrice({ price: '$20,000', cadence: 'per month + ad spend' }, SAMPLE_TERMS[2], false, 3).cadence,
+      'per month · $147,200 over 8 months · + ad spend',
     );
     assert.equal(
-      computeTierPrice({ price: '$2,000', cadence: 'per month, excluding VAT' }, SAMPLE_TERMS[2], false, 3).cadence,
-      'per month · $14,720 over 8 months · excluding VAT',
+      computeTierPrice({ price: '$20,000', cadence: 'per month, excluding VAT' }, SAMPLE_TERMS[2], false, 3).cadence,
+      'per month · $147,200 over 8 months · excluding VAT',
     );
     assert.equal(
-      computeTierPrice({ price: '$2,000', cadence: 'per month (excluding VAT)' }, SAMPLE_TERMS[2], false, 3).cadence,
-      'per month · $14,720 over 8 months · (excluding VAT)',
+      computeTierPrice({ price: '$20,000', cadence: 'per month (excluding VAT)' }, SAMPLE_TERMS[2], false, 3).cadence,
+      'per month · $147,200 over 8 months · (excluding VAT)',
     );
     assert.equal(
-      computeTierPrice({ price: '$2,000', cadence: 'per month (12-month minimum)' }, SAMPLE_TERMS[2], false, 3).cadence,
-      'per month · $14,720 over 8 months',
+      computeTierPrice({ price: '$20,000', cadence: 'per month (12-month minimum)' }, SAMPLE_TERMS[2], false, 3).cadence,
+      'per month · $147,200 over 8 months',
     );
     assert.equal(
-      computeTierPrice({ price: '$2,000', cadence: 'per month, 2-month minimum' }, SAMPLE_TERMS[2], false, 3).cadence,
-      'per month · $14,720 over 8 months',
+      computeTierPrice({ price: '$20,000', cadence: 'per month, 2-month minimum' }, SAMPLE_TERMS[2], false, 3).cadence,
+      'per month · $147,200 over 8 months',
     );
+  });
+
+  describe('$5,000 monthly floor', () => {
+    const floorTerms: ProposalCommitmentOption[] = [
+      { _key: 'f3', label: '3 months', months: 3, discountPct: 5 },
+      { _key: 'f6', label: '6 months', months: 6, discountPct: 10 },
+      { _key: 'f12', label: '12 months', months: 12, discountPct: 12 },
+    ];
+    const twelve = floorTerms[2];
+    const termTotal = (months: number) => `$${(5000 * months).toLocaleString('en-US')}`;
+
+    it('keeps a $5,000 plan at $5,000 with no saving under every term and payment choice', () => {
+      for (const term of floorTerms) {
+        for (const upfront of [false, true]) {
+          const out = computeTierPrice({ price: '$5,000', cadence: 'per month' }, term, upfront, 8);
+          assert.equal(out.price, '$5,000');
+          assert.equal(out.wasPrice, undefined);
+          assert.equal(out.savingsLabel, undefined);
+          assert.equal(
+            out.cadence,
+            upfront
+              ? `per month · ${termTotal(term.months)} upfront (${term.months} mo)`
+              : `per month · ${termTotal(term.months)} over ${term.months} months`,
+          );
+        }
+      }
+    });
+
+    it('keeps an authored anchor on a plan the floor holds at its price', () => {
+      const out = computeTierPrice({ price: '$5,000', wasPrice: '$6,000', cadence: 'per month' }, twelve, true, 8);
+      assert.equal(out.price, '$5,000');
+      assert.equal(out.wasPrice, '$6,000');
+      assert.equal(out.savingsLabel, undefined);
+    });
+
+    it('applies the full discount to plans that stay above the floor', () => {
+      const launch = computeTierPrice({ price: '$9,000', cadence: 'per month' }, twelve, true, 8);
+      assert.equal(launch.price, '$7,200');
+      assert.equal(launch.wasPrice, '$9,000');
+      assert.equal(launch.cadence, 'per month · $86,400 upfront (12 mo)');
+      assert.equal(launch.savingsLabel, 'Save $21,600 (20% off)');
+
+      const scale = computeTierPrice({ price: '$15,000', cadence: 'per month' }, twelve, true, 8);
+      assert.equal(scale.price, '$12,000');
+      assert.equal(scale.cadence, 'per month · $144,000 upfront (12 mo)');
+    });
+
+    it('stops a discount at $5,000 and states the saving without the term percentage', () => {
+      const twenty: ProposalCommitmentOption = { _key: 'f20', label: '6 months', months: 6, discountPct: 20 };
+      const out = computeTierPrice({ price: '$5,500', cadence: 'per month' }, twenty, false, 0);
+      assert.equal(out.price, '$5,000');
+      assert.equal(out.wasPrice, '$5,500');
+      assert.equal(out.cadence, 'per month · $30,000 over 6 months');
+      assert.equal(out.savingsLabel, 'Save $3,000');
+    });
   });
 
   it('clamps discount percentages safely', () => {

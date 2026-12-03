@@ -31,6 +31,8 @@ export interface ComputedTierPrice {
 
 const MAX_COMMITMENT_OPTIONS = 4;
 const MAX_TERM_MONTHS = 36;
+/** No plan is shown below $5,000 a month (house rule, Arnel, 8 Nov 2026); a plan priced under it keeps its own price. */
+const MONTHLY_FLOOR_CENTS = 500_000;
 const EXACT_USD = /^\$([1-9]\d{0,2}(?:,\d{3})*|[1-9]\d*)(?:\.(\d{2}))?$/;
 const NON_USD_CURRENCY = /\b(?:CAD|AUD|NZD|SGD|HKD|TWD|EUR|GBP|KRW|JPY|CHF|SEK|NOK|DKK|MXN|CNY|RMB|INR|BRL|AED|ZAR|PLN)\b|[€£¥₩₹]/i;
 const ONE_OFF_CADENCE =
@@ -109,11 +111,15 @@ export function normalizeCommitments(raw?: ProposalCommitmentOption[]): Proposal
     .slice(0, MAX_COMMITMENT_OPTIONS);
 }
 
+/** True when a commitment term can reprice this tier: one exact USD figure billed monthly. */
+export function tierReprices(tier: PriceableTier): boolean {
+  return isMonthlyUsdCadence(tier.cadence) && parseExactUsdCents(tier.price) !== null;
+}
+
 /** True when at least one tier can actually reprice under the configured commitments. */
 export function hasDynamicTier(tiers: PriceableTier[], rawCommitments?: ProposalCommitmentOption[]): boolean {
-  const commitments = normalizeCommitments(rawCommitments);
-  if (commitments.length === 0) return false;
-  return tiers.some((t) => isMonthlyUsdCadence(t.cadence) && parseExactUsdCents(t.price) !== null);
+  if (normalizeCommitments(rawCommitments).length === 0) return false;
+  return tiers.some(tierReprices);
 }
 
 /** Parses numeric rank for sorting tiers (handles both "$2,000.00" and "$10k-$20k"). */
@@ -167,7 +173,10 @@ export function computeTierPrice(
 
   const months = term.months;
   const discount = totalDiscountPct(term.discountPct, upfront, upfrontDiscountPct);
-  const effectiveMonthlyCents = Math.round((baseCents * (100 - discount)) / 100);
+  const discountedCents = Math.round((baseCents * (100 - discount)) / 100);
+  const effectiveMonthlyCents = Math.max(discountedCents, Math.min(baseCents, MONTHLY_FLOOR_CENTS));
+  // The floor cut the discount short, so the term's percentage no longer describes the saving.
+  const floored = effectiveMonthlyCents > discountedCents;
   const standardTotalCents = baseCents * months;
   // Derive term total directly from the displayed monthly installment so monthly x months always matches total.
   const termTotalCents = effectiveMonthlyCents * months;
@@ -186,9 +195,11 @@ export function computeTierPrice(
   const computedWasPrice = discount > 0 && savingsCents > 0 ? safeWas ?? formatUsdCents(baseCents) : safeWas;
   const savingsLabel =
     discount > 0 && savingsCents > 0
-      ? hasAuthoredAnchor
-        ? `Save ${formatUsdCents(savingsCents)} (extra ${formatPct(discount)}% off)`
-        : `Save ${formatUsdCents(savingsCents)} (${formatPct(discount)}% off)`
+      ? floored
+        ? `Save ${formatUsdCents(savingsCents)}`
+        : hasAuthoredAnchor
+          ? `Save ${formatUsdCents(savingsCents)} (extra ${formatPct(discount)}% off)`
+          : `Save ${formatUsdCents(savingsCents)} (${formatPct(discount)}% off)`
       : undefined;
 
   return {
