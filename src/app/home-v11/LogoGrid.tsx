@@ -50,7 +50,7 @@ export function LogoGrid({ c }: { c: HomeV11Content['logos'] }) {
               <span className="v11-logo-tag" aria-hidden="true"><span>{c.tag}</span><ArrowUpRight /></span>
               {l.logo ? (
                 // eslint-disable-next-line @next/next/no-img-element -- local SVGs and pre-sized PNGs at optical box
-                <img src={img(l.logo)} alt="" loading="lazy" width={l.w} height={l.h} style={{ width: l.w, height: l.h, objectFit: 'contain' }} />
+                <img src={logoAsset(l.logo)} alt="" loading="lazy" width={l.w} height={l.h} style={{ width: l.w, height: l.h, objectFit: 'contain' }} />
               ) : (
                 <span className="v11-logo-genie">
                   {/* eslint-disable-next-line @next/next/no-img-element -- local small brand icon beside inline-editable text */}
