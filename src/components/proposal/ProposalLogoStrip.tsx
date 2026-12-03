@@ -1,46 +1,70 @@
-import Image from 'next/image';
-import { LOGOS } from '@/app/home-v3/_logos';
+import {
+  PROPOSAL_PINNED_LOGOS,
+  PROPOSAL_TICKER_LOGOS,
+  logoAsset,
+} from '@/data/client-logos';
 
 /**
- * The client logos, in the dark hero.
- *
- * Arnel, 2026-09-22: Frank asked for examples of our work on the call, so the
- * proof should be on the page before he reaches the case studies.
- *
- * Mobbin harvest the same day — Loom, Structured, Granola — puts a logo strip
- * on a dark hero the same way every time: a small letter-spaced label, ONE
- * row of logos knocked back to white, the ends faded out. No boxes, no colour.
- * The Sanity logos are dark ink on transparent, so `brightness(0) invert(1)`
- * turns each one white without touching its shape.
- *
- * The set renders twice (the second copy aria-hidden) so the -50% loop is
- * seamless; the duplicate keeps its alt text because crawlers ignore
- * aria-hidden and read an empty alt as a missing description.
+ * Two-tier client logo proof inside the dark proposal hero, backed by
+ * `src/data/client-logos.ts` (shared with the public website's `LogoGrid`):
+ *  1. Pinned Top 8 anchors at high white contrast, always visible on load and
+ *     in print/PDF exports without waiting for scroll.
+ *  2. Quiet continuous ticker directly underneath carrying the remaining
+ *     vetted client roster (rendered twice for a seamless -50% CSS loop).
  */
 export function ProposalLogoStrip() {
+  const renderTickerSet = (dup: boolean) =>
+    PROPOSAL_TICKER_LOGOS.map((logo) => (
+      <span
+        key={dup ? `${logo.alt}-dup` : logo.alt}
+        className={`proposal-quiet-logo${logo.darkInvert ? ' is-inv' : ''}`}
+        aria-hidden={dup || undefined}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- mixed local SVGs and PNGs with reserved aspect dimensions */}
+        <img
+          src={logoAsset(logo.darkLogo)}
+          alt={dup ? '' : logo.alt}
+          width={logo.w}
+          height={logo.h}
+          decoding="async"
+          fetchPriority="low"
+          style={{ width: logo.w, height: logo.h }}
+        />
+      </span>
+    ));
+
   return (
     <section className="proposal-logos" aria-label="Clients we have grown">
-      <p className="proposal-logos-lead">Some of the companies we have grown</p>
-      <div className="proposal-marq">
-        <div className="proposal-marq-track">
-          {LOGOS.map((logo) => (
-            <span className="proposal-marq-logo" key={logo.alt}>
-              <Image src={logo.src} alt={logo.alt} loading="lazy" width={logo.w} height={logo.h} quality={82} />
-            </span>
-          ))}
-          {LOGOS.map((logo) => (
-            <span className="proposal-marq-logo" key={`${logo.alt}-dup`}>
-              <Image
-                src={logo.src}
-                alt={logo.alt}
-                aria-hidden="true"
-                loading="lazy"
-                width={logo.w}
-                height={logo.h}
-                quality={82}
-              />
-            </span>
-          ))}
+      <p className="proposal-logos-lead">Trusted by 50+ B2B, enterprise and AI-search teams</p>
+      <div className="proposal-logos-pinned">
+        {PROPOSAL_PINNED_LOGOS.map((logo) => (
+          <span
+            key={logo.alt}
+            className={`proposal-pinned-logo${logo.darkInvert ? ' is-inv' : ' is-white-art'}`}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- eager hero logos with reserved aspect dimensions */}
+            <img
+              src={logoAsset(logo.darkLogo)}
+              alt={logo.alt}
+              width={logo.propW}
+              height={logo.propH}
+              style={{ width: logo.propW, height: logo.propH }}
+            />
+          </span>
+        ))}
+      </div>
+      <div className="proposal-logos-sub">
+        <span className="proposal-logos-sub-label">And 30+ more clients</span>
+        <div
+          className="proposal-marq"
+          tabIndex={0}
+          role="region"
+          aria-label="Additional clients we have grown — scrolls automatically, pauses on hover or focus"
+        >
+          <div className="proposal-marq-track">
+            {renderTickerSet(false)}
+            {renderTickerSet(true)}
+          </div>
         </div>
       </div>
     </section>

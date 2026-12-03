@@ -67,7 +67,7 @@ function pick<T extends { href: string }>(items: T[], hrefs: string[]): T[] {
 /** The people a visitor would talk to, the same four as the homepage's team section. */
 const FACES = ['arnel-bukva', 'tamara-pavlovic', 'andrea-van-wyk', 'abhay-tyagi'];
 /** Six clients from the homepage logo grid, at the grid's own sizes. */
-const PROOF_LOGOS = ['Toku', 'Dimer Health', 'Ceipal', 'Hoxhunt', 'Montblanc', 'Eraser'];
+const PROOF_LOGOS = ['Toku', 'Transalis', 'Pond', 'Montblanc', 'Hoxhunt', 'Eraser'];
 
 function Foot({ cta, onPick }: { cta: NavCta; onPick?: () => void }) {
   return (
@@ -158,7 +158,7 @@ export function IndustriesPanelV11({ dropdown, v11, cta, onPick }: { dropdown: N
         <div className="v11-nav-logos">
           {logos.map((l) => (
             // eslint-disable-next-line @next/next/no-img-element
-            <span key={l.alt}><img loading="lazy" src={img(l.logo as string)} alt={l.alt} width={l.w} height={l.h} style={{ width: l.w, height: l.h }} /></span>
+            <span key={l.alt}><img loading="lazy" src={img(l.logo as string)} alt={l.alt} width={l.w} height={l.h} style={{ width: l.w, height: l.h, objectFit: 'contain' }} /></span>
           ))}
         </div>
         <Link href={v11.clientsHref} className="v11-nav-link" onClick={onPick}><span>{v11.clientsLink}</span><ArrowRight /></Link>

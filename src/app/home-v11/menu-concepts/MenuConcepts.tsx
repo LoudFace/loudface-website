@@ -41,7 +41,7 @@ export interface MenuConceptProps {
 }
 
 const FACES = ['arnel-bukva', 'tamara-pavlovic', 'andrea-van-wyk', 'abhay-tyagi'];
-const PROOF_LOGOS = ['Toku', 'Dimer Health', 'Ceipal', 'Hoxhunt', 'Montblanc', 'Eraser'];
+const PROOF_LOGOS = ['Toku', 'Transalis', 'Pond', 'Montblanc', 'Hoxhunt', 'Eraser'];
 
 function pick<T extends { href: string }>(items: T[], hrefs: string[]): T[] {
   const byHref = new Map(items.map((i) => [i.href, i]));
@@ -121,8 +121,8 @@ function ClientsCard({ v11 }: { v11: NavV11Data }) {
       <p className="v11-nav-cap">{v11.clientsCap}</p>
       <div className="v11-nav-logos">
         {logos.map((l) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <span key={l.alt}><img src={img(l.logo as string)} alt={l.alt} width={l.w} height={l.h} style={{ width: l.w, height: l.h }} /></span>
+          // eslint-disable-next-line @next/next/no-img-element -- preview menu logos sized by optical box
+          <span key={l.alt}><img src={img(l.logo as string)} alt={l.alt} width={l.w} height={l.h} style={{ width: l.w, height: l.h, objectFit: 'contain' }} /></span>
         ))}
       </div>
       <Link href={v11.clientsHref} className="v11-nav-link"><span>{v11.clientsLink}</span><ArrowRight /></Link>
@@ -250,8 +250,8 @@ export function IndustriesB({ industries, v11, cta, home, data, questions, icons
             <Pic cap={`${v11.clientsBig} ${v11.clientsCap}`} className="is-logos">
               <div className="mc-logo-wall">
                 {logos.map((l) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <span key={l.alt}><img src={img(l.logo as string)} alt={l.alt} width={l.w} height={l.h} style={{ width: l.w, height: l.h }} /></span>
+                  // eslint-disable-next-line @next/next/no-img-element -- preview menu logos sized by optical box
+                  <span key={l.alt}><img src={img(l.logo as string)} alt={l.alt} width={l.w} height={l.h} style={{ width: l.w, height: l.h, objectFit: 'contain' }} /></span>
                 ))}
               </div>
             </Pic>
