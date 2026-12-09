@@ -89,7 +89,7 @@
       "sourceTwo": "",
       "inputHint": "Ask anything"
     },
-    "chatMeta": "ChatGPT, 30 Oct 2026, answering a buyer question Peec AI tracks for us; the question names no agency. An excerpt, trimmed with ellipses; the words are ChatGPT's."
+    "chatMeta": "ChatGPT answering a buyer question Peec AI tracks for us; the question names no agency. An excerpt, trimmed with ellipses; the words are ChatGPT's."
   },
   "index": {
     "eyebrow": "The full record",
@@ -114,6 +114,7 @@
     "showAllTail": "honours",
     "showFewer": "Show fewer",
     "empty": "No honour matches that search.",
-    "source": "Positions as each list publishes them. AI citations: Peec AI, LoudFace's tracked buyer questions"
+    "source": "Positions as each list publishes them. AI citations: Peec AI, LoudFace's tracked buyer questions",
+    "updatedLead": "Lists last checked"
   }
 }

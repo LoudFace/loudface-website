@@ -104,6 +104,14 @@ describe('EDITABLE_TYPES', () => {
       assert.equal(EDITABLE_TYPES.has(type), true, `${type} missing`);
     }
   });
+
+  it('revalidates /recognition for synced recognition types while refusing inline edits on them', () => {
+    for (const type of ['recognition', 'recognitionAi']) {
+      assert.equal(pathsFor(type, undefined).includes('/recognition'), true, `${type} missing /recognition`);
+      assert.equal(EDITABLE_TYPES.has(type), false, `${type} must stay read-only`);
+      assert.equal(typeof documentRefusal('rec-1', type), 'string', `${type} should be refused`);
+    }
+  });
 });
 
 describe('shouldDeleteAsset', () => {

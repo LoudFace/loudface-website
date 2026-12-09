@@ -34,7 +34,7 @@ export const NAMES: Record<string, string> = {
   'whatifdesign.co': 'What if Design', 'brixagency.com': 'BRIX Agency', 'broadcastwell.com': 'Broadcastwell',
   'peppereffect.com': 'peppereffect', 'noudar.ai': 'Noudar AI', 'austinheaton.com': 'Austin Heaton', 'knownwise.com': 'Knownwise',
   'ranktracker.com': 'Ranktracker', 'businessdailymedia.com': 'Business Daily Media', 'hackernoon.com': 'HackerNoon',
-  'overflow.agency': 'Overflow Agency',
+  'overflow.agency': 'Overflow Agency', 'oth-agency.com': 'OTH Agency',
 };
 
 /**

@@ -11,7 +11,7 @@ import { blogVisual } from './blogVisual';
 import { testimonial } from './testimonial';
 import { blogFaq } from './blogFaq';
 import { seoPage } from './seoPage';
-import { recognition } from './recognition';
+import { recognition, recognitionAi } from './recognition';
 
 export const schemaTypes = [
   category,
@@ -28,4 +28,5 @@ export const schemaTypes = [
   blogFaq,
   seoPage,
   recognition,
+  recognitionAi,
 ];

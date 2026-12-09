@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { asset } from '@/lib/assets';
 import type { RecognitionV11Content } from '@/lib/content-utils';
 import type { Honour } from './data';
 
@@ -22,11 +21,11 @@ const Search = () => (
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.8" cy="7.8" r="5.6" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M12 12l4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
 );
 
-/** A publisher's own site icon (logos.ts says where each came from); nothing when it has no usable mark. */
+/** A publisher's own site icon (local logos.ts override or Sanity CDN icon from recognition-sync); nothing when unavailable. */
 export function Mark({ mark, size, className = '' }: { mark: string | null; size: number; className?: string }) {
   if (!mark) return null;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={asset(`/images/recognition/logos/${mark}.png`)} alt="" width={size} height={size} className={`rc-mark ${className}`} style={{ width: size, height: size }} loading="lazy" />;
+  // eslint-disable-next-line @next/next/no-img-element -- square publisher icons come from static paths or Sanity CDN
+  return <img src={mark} alt="" width={size} height={size} className={`rc-mark ${className}`} style={{ width: size, height: size }} loading="lazy" />;
 }
 
 /**
@@ -34,7 +33,7 @@ export function Mark({ mark, size, className = '' }: { mark: string | null; size
  * highest placement first. Every row stays in the HTML, so a reader or an AI engine sees every link; filtering and the
  * "show all" cap only hide rows.
  */
-export function RecognitionIndex({ honours, c, initial }: { honours: Honour[]; c: L; initial: number }) {
+export function RecognitionIndex({ honours, c, initial, checked }: { honours: Honour[]; c: L; initial: number; checked: string }) {
   const [q, setQ] = useState('');
   const [f, setF] = useState<Filter>('all');
   const [all, setAll] = useState(false);
@@ -92,7 +91,7 @@ export function RecognitionIndex({ honours, c, initial }: { honours: Honour[]; c
             {all ? <span>{c.showFewer}</span> : <span><span>{c.showAll}</span> {honours.length} <span>{c.showAllTail}</span></span>}
           </button>
         )}
-        <p className="rc-src">{c.source}</p>
+        <p className="rc-src"><span>{c.source}</span> · <span>{c.updatedLead}</span> {checked}.</p>
       </div>
     </div>
   );

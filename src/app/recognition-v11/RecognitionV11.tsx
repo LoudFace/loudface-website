@@ -94,7 +94,7 @@ function Hero({ c, d }: { c: C; d: RecognitionData }) {
             </div>
           </div>
           <figcaption className="rc-hero-cap">
-            <span className="rc-hero-cap-rank"><b>#{top.rank}</b><span>{c.hero.shotOf} {top.listSize}</span></span>
+            {top.rank && <span className="rc-hero-cap-rank"><b>#{top.rank}</b>{top.listSize && <span>{c.hero.shotOf} {top.listSize}</span>}</span>}
             <div className="rc-hero-cap-t">
               <span className="is-k">{c.hero.shotKicker}</span>
               <a href={top.url} {...ext} className="is-t">{top.honour}</a>
@@ -115,7 +115,7 @@ function HonourRow({ h, c }: { h: Honour; c: C }) {
         <span className={`rc-award-pub ${h.mark ? '' : 'is-word'}`}>{h.mark && <Mark mark={h.mark} size={28} />}<span>{h.publisher}</span></span>
         <span className="rc-award-honour">
           <span className="is-t">{h.honour}</span>
-          <span className="is-m"><span>{c.honours.of}</span> {h.listSize} <span>{c.honours.agencies}</span>{h.year ? ` · ${h.year}` : ''}</span>
+          <span className="is-m">{h.listSize ? <><span>{c.honours.of}</span> {h.listSize} <span>{c.honours.agencies}</span>{h.year ? ` · ${h.year}` : ''}</> : h.year ?? ''}</span>
         </span>
         <span className="rc-award-verdict">{h.verdict ? `“${h.verdict}”` : ''}</span>
         <span className="rc-award-go" aria-hidden="true"><ArrowUpRight /></span>
@@ -163,7 +163,7 @@ function Quote({ h, c }: { h: Honour; c: C }) {
     <a href={h.url} {...ext} className="rc-quote">
       <span className="rc-quote-pub"><Mark mark={h.mark} size={24} /><b>{h.publisher}</b></span>
       <span className="rc-quote-t">“{h.verdict}”</span>
-      <span className="rc-quote-a">{h.rank ? `#${h.rank} ${c.honours.of} ${h.listSize} · ` : ''}{h.honour}</span>
+      <span className="rc-quote-a">{h.rank ? `#${h.rank}${h.listSize ? ` ${c.honours.of} ${h.listSize}` : ''} · ` : ''}{h.honour}</span>
     </a>
   );
 }
@@ -177,7 +177,7 @@ function Entry({ h, c }: { h: Honour; c: C }) {
         <Shot src={h.card as string} phone={h.cardPhone} box={h.cardBox} w={600} h={h.cardH ?? 230} alt={`${h.publisher}: ${h.title}`} />
       </span>
       <span className="rc-entry-cap">
-        {h.rank && <b>#{h.rank} <span>{c.honours.of} {h.listSize}</span></b>}
+        {h.rank && <b>#{h.rank}{h.listSize && <> <span>{c.honours.of} {h.listSize}</span></>}</b>}
         <span className="rc-entry-t"><span className="is-p"><Mark mark={h.mark} size={18} />{h.publisher}</span></span>
       </span>
     </a>
@@ -256,7 +256,7 @@ function Record({ c, d }: { c: C; d: RecognitionData }) {
           <h2 className="v11-h2"><span>{c.index.title}</span> <span className="ghost">{c.index.titleGhost}</span></h2>
           <p className="rc-split-body">{c.index.body}</p>
         </div>
-        <RecognitionIndex honours={d.byCitations} c={c.index} initial={10} />
+        <RecognitionIndex honours={d.byCitations} c={c.index} initial={10} checked={d.checked} />
       </div>
     </section>
   );

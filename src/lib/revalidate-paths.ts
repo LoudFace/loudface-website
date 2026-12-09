@@ -7,13 +7,12 @@
  * on what a `blogPost`, `caseStudy`, etc. actually renders onto.
  */
 /**
- * The document types this site renders, and therefore the only ones the inline
- * editor may patch.
+ * The document types the inline editor may patch.
  *
- * Exactly the `case` labels of `pathsFor` below: a type that is not one of them
- * falls through to the homepage purge, which means nobody knows where it is
- * shown, so an editor clicking on the page is not what changed it. The test
- * `inline-edit-sanity.test.ts` fails if the two lists drift apart.
+ * A subset of `pathsFor` below: synced read-only types (`recognition`,
+ * `recognitionAi`) have revalidation routes in `pathsFor` but are intentionally
+ * excluded here so inline editors never overwrite sync-owned documents.
+ * `inline-edit-sanity.test.ts` fails if any editable type lacks its own route.
  */
 export const EDITABLE_TYPES = new Set([
   'blogPost',
@@ -68,6 +67,9 @@ export function pathsFor(type: string | undefined, slug: string | undefined, mov
     case 'category':
     case 'technology':
       return [...always, '/', '/blog', '/case-studies'];
+    case 'recognition':
+    case 'recognitionAi':
+      return [...always, '/recognition'];
     default:
       // Unknown type: fall back to a homepage purge — cheap, safe.
       return [...always, '/'];

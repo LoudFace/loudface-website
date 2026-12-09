@@ -22,7 +22,7 @@ import { pathsFor } from '@/lib/revalidate-paths';
  *   - URL: https://www.loudface.co/api/revalidate
  *   - Dataset: production
  *   - Trigger: Create, Update, Delete
- *   - Filter: _type in ["blogPost","research","caseStudy","teamMember","testimonial","client","blogFaq","seoPage","industry","serviceCategory","category","technology"]
+ *   - Filter: _type in ["blogPost","research","caseStudy","teamMember","testimonial","client","blogFaq","seoPage","industry","serviceCategory","category","technology","recognition","recognitionAi"]
  *   - Projection: { _type, "slug": slug.current, movedFromBlog }
  *   - Secret: same value as SANITY_WEBHOOK_SECRET env var on Vercel
  */
@@ -103,9 +103,13 @@ export async function POST(request: Request) {
   }
 
   // Push the changed paths to IndexNow so Bing/Yandex/ChatGPT-search re-crawl
-  // within minutes. Excludes the LLM index files (they're not in any sitemap).
-  const indexable = paths.filter((p) => !p.startsWith('/llms') && !p.startsWith('/sitemap'));
-  const indexNowStatus = await pingIndexNow(indexable);
+  // within minutes. Excludes LLM index files (not in any sitemap) and bulk
+  // per-document `recognition` sync writes (the single `recognitionAi` doc
+  // written at the end of each sync pings IndexNow for /recognition once).
+  const indexable = body._type === 'recognition'
+    ? []
+    : paths.filter((p) => !p.startsWith('/llms') && !p.startsWith('/sitemap'));
+  const indexNowStatus = indexable.length ? await pingIndexNow(indexable) : null;
 
   return NextResponse.json({
     revalidated: true,

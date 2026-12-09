@@ -2,15 +2,17 @@ import 'server-only';
 import { cmsTypeTag } from '@/lib/cms-data';
 import { withRetry } from '@/lib/cms-retry';
 import { cachedReadClient } from '@/lib/sanity.client';
-import { MARKS, NAMES, SHOTS, type Box } from './logos';
+import { cleanVerdict, decode, honourOf, mapEngines, resolveMark, withoutPublisher, type Engine, type RawAiEngine, type VerdictSource } from './format';
+import { NAMES, SHOTS, type Box } from './logos';
+
+export type { Engine };
 
 /**
  * Recognition data (2026-10-30, honours rebuild). Two Sanity reads, both kept current by the content engine
  * (scripts/recognition-sync.mjs):
  *   - every outside page that recognises LoudFace: `recognition` with `onPage == true` and not hidden. The sync sets
- *     onPage from Claude Sonnet's reading of what the page says about us (2026-10-31): a list entry unless the
- *     judge calls it negative, a running-text mention or a page about us only when it is positive. The sync
- *     merges URLs that redirect to one page (those documents become `merged`), so each document is one honour.
+ *     onPage only for curated list entries (`status == "listed"`, rank <= 20, non-negative tone from Claude Sonnet,
+ *     non-alternatives, HTML pages). Redirects and staging/mirror subdomains merge into one canonical document.
  *   - `recognition-ai-standing`: how often each AI engine names LoudFace on non-branded agency questions, ranked
  *     against the agencies we track in Peec.
  * Every number the page prints is counted here; components only draw. Verdicts are the publisher's own words as the
@@ -19,13 +21,14 @@ import { MARKS, NAMES, SHOTS, type Box } from './logos';
  */
 
 const LISTS = `*[_type == "recognition" && onPage == true && hidden != true]{
-  _id, status, publisher, title, url, domain, rank, listSize, linkFollowed, aiCitations, aiCitationsWindow, lastChecked, verdict, verdictSource, judgeQuote, hidden
+  _id, status, publisher, publisherIconUrl, title, url, domain, rank, listSize, linkFollowed, aiCitations, aiCitationsWindow, lastChecked, verdict, verdictSource, judgeQuote, hidden
 }`;
 const AI = `*[_id == "recognition-ai-standing"][0]{ window, prompts, checkedAt, engines[]{ engine, name, visibility, rank, of } }`;
 
 interface Doc {
   _id: string;
   publisher: string | null;
+  publisherIconUrl: string | null;
   title: string | null;
   url: string;
   domain: string;
@@ -36,7 +39,7 @@ interface Doc {
   aiCitationsWindow: string | null;
   lastChecked: string | null;
   verdict: string | null;
-  verdictSource: string | null;
+  verdictSource: VerdictSource;
   /** The judge's most favourable phrase, checked word for word against the page by the sync. */
   judgeQuote: string | null;
   status: 'listed' | 'mentioned' | 'about';
@@ -46,7 +49,7 @@ interface AiDoc {
   window: string;
   prompts: number;
   checkedAt: string;
-  engines: { engine: string; name: string; visibility: number; rank: number; of: number }[];
+  engines: RawAiEngine[];
 }
 
 export type Topic = 'fintech' | 'saas' | 'aeo' | 'geo' | 'other';
@@ -86,7 +89,6 @@ export interface Honour {
 }
 
 export interface TopicGroup { topic: Topic; count: number; shown: Honour | null; quotes: Honour[]; industries: Industry[] }
-export interface Engine { name: string; mark: 'chatgpt' | 'perplexity' | 'googleAio'; visibility: number; rank: number; of: number }
 
 export interface RecognitionData {
   honours: Honour[];
@@ -109,56 +111,6 @@ export interface RecognitionData {
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const DAY_NO_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-const ENTITIES: Record<string, string> = { '&middot;': '·', '&amp;': '&', '&nbsp;': ' ', '&#39;': "'", '&quot;': '"' };
-const decode = (s: string) => s.replace(/&[a-z#0-9]+;/gi, (m) => ENTITIES[m] ?? m);
-
-/** Drops a trailing " | Publisher" (or " - ", " — ") when the tail is the publisher's own name. */
-function withoutPublisher(title: string, publisher: string, domain: string): string {
-  const m = title.match(/^(.*\S)\s+[|\-–—]\s+([^|\-–—]+)$/);
-  if (!m) return title.trim();
-  const tail = squash(m[2]);
-  const base = squash(domain.split('.')[0]);
-  const named = squash(publisher);
-  const isPublisher = tail.startsWith(base) || base.startsWith(tail) || tail === named || tail.startsWith(named);
-  return isPublisher && m[1].length >= 20 ? m[1].trim() : title.trim();
-}
-
-/**
- * The honour's name, read like an award: the list's own words with the year lifted out (shown apart), the entry count
- * dropped (the placement says "of 16"), and a trailing " | Reviews & Pricing" kind of tag dropped.
- * "The 18 Best SaaS SEO Agencies for 2026 (Reviewed)" → "The Best SaaS SEO Agencies (Reviewed)", 2026.
- */
-function honourOf(title: string): { honour: string; year: string | null } {
-  const year = title.match(/\b(20\d\d)\b/)?.[1] ?? null;
-  const honour = title
-    .replace(/^(.{20,}?)\s+\|\s+[^|]+$/, '$1')
-    .replace(/^((?:The|Top)\s+)?\d+\s+(?=\S)/i, '$1')
-    .replace(/\s*\((?:20\d\d)\)/g, '')
-    .replace(/\s+(?:in|for)\s+20\d\d\b/gi, '')
-    .replace(/\s+20\d\d\b/g, '')
-    .replace(/\s+—\s*$/, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  return { honour: honour.length >= 12 ? honour : title, year };
-}
-
-/**
- * A verdict is quoted only when it reads as the publisher wrote it. The sync caps a verdict at about 180 characters
- * and some labels run into the next block on the page ("… reported in pipeline “Our total…", "… one retainer Minimum
- * deal From $5,000 …"); those are left out rather than shortened (never edit a verdict).
- */
-function cleanVerdict(v: string | null, source: string | null): string | null {
-  if (!v) return null;
-  let t = decode(v).trim();
-  // A verdict read from a label ("Best for: …") arrives with the label's colon dropped; put back the publisher's own.
-  if (source === 'label') t = t.replace(/^(Best for|Good fit for)\s+(?!:)/, '$1: ');
-  if (t.length >= 176) return null;
-  if (/[“”"]|Minimum deal|Published on/i.test(t)) return null;
-  // Webflow is a credential, not what we are recommended for (Arnel, 2026-10-29): such verdicts are not quoted.
-  if (/webflow/i.test(t)) return null;
-  return t;
-}
 
 const TOPICS: [Topic, RegExp][] = [
   ['fintech', /fintech|financ|payment|banking|(?<!health )insurance/i],
@@ -174,13 +126,12 @@ const INDUSTRIES: [Industry, RegExp][] = [
   ['nonprofit', /nonprofit/i], ['agentic', /agentic/i], ['startups', /vc-backed|startup/i], ['tech', /tech companies/i],
 ];
 
-const ENGINE_MARK: Record<string, Engine['mark']> = { 'ChatGPT UI': 'chatgpt', 'Perplexity UI': 'perplexity', 'Google AI Overview': 'googleAio' };
-
 export async function getRecognitionData(): Promise<RecognitionData> {
-  const tag = { next: { revalidate: 3600, tags: [cmsTypeTag('recognition')] } };
+  const listTag = { next: { revalidate: 3600, tags: [cmsTypeTag('recognition')] } };
+  const aiTag = { next: { revalidate: 3600, tags: [cmsTypeTag('recognitionAi')] } };
   const [docs, ai] = await Promise.all([
-    withRetry((retry) => cachedReadClient.fetch<Doc[]>(LISTS, {}, { ...tag, ...retry })),
-    withRetry((retry) => cachedReadClient.fetch<AiDoc | null>(AI, {}, { ...tag, ...retry })),
+    withRetry((retry) => cachedReadClient.fetch<Doc[]>(LISTS, {}, { ...listTag, ...retry })),
+    withRetry((retry) => cachedReadClient.fetch<AiDoc | null>(AI, {}, { ...aiTag, ...retry })),
   ]);
   if (!docs.length) throw new Error('Recognition: Sanity returned no listed recognition documents');
   if (!ai?.engines?.length) throw new Error('Recognition: recognition-ai-standing is missing or has no engines');
@@ -197,7 +148,7 @@ export async function getRecognitionData(): Promise<RecognitionData> {
       url: d.url,
       domain: d.domain,
       publisher,
-      mark: MARKS[d.domain] ?? null,
+      mark: resolveMark(d.domain, d.publisherIconUrl),
       honour,
       title,
       year,
@@ -255,11 +206,7 @@ export async function getRecognitionData(): Promise<RecognitionData> {
   const DISPLAY: Topic[] = ['fintech', 'saas', 'aeo', 'geo', 'other'];
   const groups = [...picked].sort((a, b) => DISPLAY.indexOf(a.topic) - DISPLAY.indexOf(b.topic));
 
-  const engines: Engine[] = ai.engines
-    .map((e) => ({ name: e.name, mark: ENGINE_MARK[e.name], visibility: e.visibility, rank: e.rank, of: e.of }))
-    .filter((e) => e.mark)
-    .sort((a, b) => a.rank - b.rank);
-  if (engines.length !== ai.engines.length) throw new Error('Recognition: an AI engine name is not mapped to a mark');
+  const engines = mapEngines(ai.engines);
 
   const checkedAt = docs.map((d) => d.lastChecked).filter(Boolean).sort().at(-1);
   const win = ai.window.split('..').map((s) => new Date(`${s}T00:00:00Z`));
