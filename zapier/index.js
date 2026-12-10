@@ -77,6 +77,7 @@ const withSummary = (check) => ({
 module.exports = {
   version,
   platformVersion,
+  flags: { cleanInputData: false },
 
   authentication: {
     type: 'custom',
