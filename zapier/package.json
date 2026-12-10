@@ -1,0 +1,14 @@
+{
+  "name": "loudface-site-check-zapier",
+  "version": "1.0.0",
+  "description": "The LoudFace Site Check app on Zapier: run a check, and trigger when one finishes. Talks to www.loudface.co/api/v1 (docs: /site-check/docs).",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.3.0"
+  },
+  "engines": { "node": ">=22" }
+}

@@ -120,3 +120,6 @@
 }
 /* the one-field link form stays one column inside the hero's two-column form grid */
 .au-hero .sc-form.sc-form-inline { display: flex; }
+/* a wide code block scrolls inside its card instead of widening the card past a phone screen */
+.sc-acct, .sc-docs { grid-template-columns: minmax(0, 1fr); }
+.sc-acct > *, .sc-docs > * { min-width: 0; }
