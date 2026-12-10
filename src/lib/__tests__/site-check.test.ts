@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   GIVE_UP_MINUTES,
+  checksPerAccountPerDay,
   ipBucket,
   normaliseEmail,
   normaliseSite,
@@ -47,6 +48,12 @@ test('the job’s finished report is read field by field', () => {
   assert.equal(report.result.pages_checked, 49);
   assert.equal(report.result.findings[0].severity, 'high');
   assert.equal(report.result.findings[0].screenshot_url, 'https://x.supabase.co/a.jpg');
+});
+
+test('Zapier’s reviewer account gets 50 API checks a day; everyone else, and its typed web-form email, get 1', () => {
+  assert.equal(checksPerAccountPerDay('api', 'integration-testing@zapier.com'), 50);
+  assert.equal(checksPerAccountPerDay('web', 'integration-testing@zapier.com'), 1);
+  assert.equal(checksPerAccountPerDay('api', 'jane@acme.com'), 1);
 });
 
 test('a report the job could not have sent is refused, not stored', () => {

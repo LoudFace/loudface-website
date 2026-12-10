@@ -5,10 +5,10 @@ import { createClient, type RedisClientType } from 'redis';
 import {
   CHECK_ID_LENGTH,
   CHECK_ID_PATTERN,
-  CHECKS_PER_ACCOUNT_PER_DAY,
   CHECKS_PER_DAY,
   CHECKS_PER_IP_PER_DAY,
   KEEP_DAYS,
+  checksPerAccountPerDay,
   ipBucket,
   settled,
   type Check,
@@ -161,7 +161,7 @@ export async function startCheck(input: { accountId: string; email: string; site
   // Only the web form is limited per network; an API key already proves who is asking.
   const ip = input.source === 'web' ? ipBucket(input.ip || 'unknown') : null;
   const giveBack = await takeAllowance(createdAt.slice(0, 10), [
-    { scope: `account-${input.source}:${input.accountId}`, limit: CHECKS_PER_ACCOUNT_PER_DAY, message: 'You have used today’s free check. You can run the next one tomorrow (UTC).' },
+    { scope: `account-${input.source}:${input.accountId}`, limit: checksPerAccountPerDay(input.source, input.email), message: 'You have used today’s free check. You can run the next one tomorrow (UTC).' },
     ...(ip !== null ? [{ scope: `ip:${ip}`, limit: CHECKS_PER_IP_PER_DAY, message: 'This network has used today’s free checks. Please try again tomorrow.' }] : []),
     { scope: 'all', limit: CHECKS_PER_DAY, message: 'We have run as many free checks as we can today. Please try again tomorrow.' },
   ]);

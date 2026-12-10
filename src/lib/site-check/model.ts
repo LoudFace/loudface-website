@@ -8,6 +8,17 @@ import { SITE_ORIGIN } from '@/lib/agent-policy';
 
 export const PAGE_LIMIT = 50;
 export const CHECKS_PER_ACCOUNT_PER_DAY = 1;
+/**
+ * Zapier's app reviewers sign in as this address and run the action many times while testing the app, so its API
+ * key gets more checks a day. API only: an API key proves the inbox (the account link is emailed), a typed web-form
+ * email does not.
+ */
+const API_CHECKS_PER_DAY_BY_EMAIL: Readonly<Record<string, number>> = { 'integration-testing@zapier.com': 50 };
+
+/** How many checks an account may start a day through one door (the web form or its API key). */
+export function checksPerAccountPerDay(source: 'web' | 'api', email: string): number {
+  return (source === 'api' && API_CHECKS_PER_DAY_BY_EMAIL[email]) || CHECKS_PER_ACCOUNT_PER_DAY;
+}
 export const CHECKS_PER_IP_PER_DAY = 3;
 /** Every check costs Kernel browser time (about 2 cents in September 2026), so the whole site has a ceiling. */
 export const CHECKS_PER_DAY = 200;
