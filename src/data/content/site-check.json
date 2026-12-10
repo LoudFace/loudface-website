@@ -1,0 +1,132 @@
+{
+  "hero": {
+    "eyebrow": "Free site check",
+    "headline": "Find what is broken on your site",
+    "headlineGhost": "before a buyer does.",
+    "sub": "We read up to 50 pages of your site, open every link and image on them, and draw each page on a laptop and a phone. In about ten minutes you get every problem, the page it is on, and a screenshot of it.",
+    "formSite": "Your website",
+    "formSitePlaceholder": "acme.com",
+    "formEmail": "Work email",
+    "formEmailPlaceholder": "jane@acme.com",
+    "formCta": "Check my site",
+    "formNote": "Free. One check a day, up to 50 pages. No card.",
+    "benefitsTitle": "What you get:",
+    "benefits": [
+      "Every broken link and image, with the page it sits on",
+      "Buttons that do nothing, or that another block covers",
+      "Pages that scroll sideways or cut text off on a phone",
+      "A screenshot of each problem, outlined in red"
+    ]
+  },
+  "problem": {
+    "title": "Visitors do not report a dead button. They leave.",
+    "p1": "A trial button that does nothing, or a demo link hidden under a badge on a phone, costs you the visit, and nothing in your analytics says why.",
+    "p2": "Our team runs this check on every client site every morning. The first run, on 26 September 2026, found nine problems on five client sites. Nobody had known about any of them.",
+    "p3": "Now you can run the same check on your own site, free.",
+    "revealsTitle": "What the check opens:",
+    "reveals": [
+      "Up to 50 of your pages, read the way a search engine reads them",
+      "Every link and image on those pages, asked twice before we call it broken",
+      "Each page on a laptop screen and on a phone",
+      "The buttons on your main pages, pressed to see that they work"
+    ],
+    "cta": "Check my site"
+  },
+  "api": {
+    "eyebrow": "API and Zapier",
+    "title": "Run it every time you publish.",
+    "p1": "Your account comes with an API key. One call starts a check; a second tells you when it is done and what it found.",
+    "p2": "Start a check from Zapier when a page goes live, and send the problems to Slack or your task list.",
+    "docs": "Read the API docs",
+    "zap": "Use it in Zapier"
+  },
+  "faq": {
+    "title": "Common questions",
+    "items": [
+      {
+        "question": "Is it really free?",
+        "answer": "Yes. Each account gets one check a day, up to 50 pages. No card, and no call to book."
+      },
+      {
+        "question": "What does the check do on my site?",
+        "answer": "It reads the pages anyone can open, the way a browser does. It never signs in, never sends a form, and blocks every request that would send data from your site, so your analytics and your CRM see nothing."
+      },
+      {
+        "question": "What does it not check?",
+        "answer": "It does not walk through your sign-up or booking flow the way a person would. For clients, our team runs that every morning as well, with an AI visitor that tests each flow and a person who reads what it found."
+      },
+      {
+        "question": "Can I run it automatically?",
+        "answer": "Yes. Start a check from your own code with your API key, or from Zapier, and get the result when it is done."
+      }
+    ]
+  },
+  "final": {
+    "title": "Check your site now",
+    "note": "About ten minutes, up to 50 pages, every problem with a screenshot."
+  },
+  "report": {
+    "eyebrow": "Site check",
+    "headline": "5 problems on acme.example.",
+    "headlineGhost": "Two of them cost you sign-ups.",
+    "checked": "Checked 10 December 2026, 09:14",
+    "again": "Check again",
+    "share": "Copy link",
+    "groups": [
+      { "severity": "high", "title": "Fix these first", "note": "A visitor cannot do what the page asks." },
+      { "severity": "medium", "title": "Then these", "note": "Something is missing or broken where people look." },
+      { "severity": "low", "title": "When you have time", "note": "Links to other sites that no longer answer." }
+    ],
+    "closingTitle": "Want this every morning, with a person reading it?",
+    "closingLede": "For clients, our team runs this check every morning on every page, sends an AI visitor through your sign-up and booking flows, and fixes what it finds."
+  },
+  "example": {
+    "label": "Example report",
+    "site": "acme.example",
+    "caption": "An example report for a sample site. Its screenshots are the check's own, taken on that site. Yours is drawn from your own pages.",
+    "title": "Site check",
+    "summary": [
+      { "label": "Pages read", "value": "49" },
+      { "label": "Links and images opened", "value": "1,240" },
+      { "label": "Problems", "value": "5", "tone": "bad" }
+    ],
+    "findings": [
+      {
+        "severity": "high",
+        "title": "“Book a demo” is covered by another block",
+        "where": "Home page · phone",
+        "evidence": "A tap on “Book a demo” lands on the “★ 4.8 on G2” badge instead, on two renders.",
+        "shot": "site-check/example-covered-phone-4cb02b.jpg",
+        "shotWidth": 390,
+        "shotHeight": 366
+      },
+      {
+        "severity": "high",
+        "title": "“Start free trial” does nothing when clicked",
+        "where": "Home page · laptop and phone",
+        "evidence": "Pressed twice: the page did not change, open anything or go anywhere.",
+        "shot": "site-check/example-dead-desktop-crop-bf669d.jpg",
+        "shotWidth": 760,
+        "shotHeight": 366
+      },
+      {
+        "severity": "medium",
+        "title": "“Docs” links to a page that answers 404",
+        "where": "In the menu on 12 pages",
+        "evidence": "/docs answered HTTP 404 twice, 3 seconds apart."
+      },
+      {
+        "severity": "medium",
+        "title": "An image does not load (HTTP 404)",
+        "where": "/customers",
+        "evidence": "/img/logos/northwind.png answered HTTP 404 twice, 3 seconds apart."
+      },
+      {
+        "severity": "low",
+        "title": "“Partner programme” links to another site that answers 500",
+        "where": "/about",
+        "evidence": "The link answered HTTP 500 twice, and that site's home page answers, so the page itself is down."
+      }
+    ]
+  }
+}

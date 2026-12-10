@@ -1,0 +1,17 @@
+{
+  "routes": {
+    "/site-check/r/[id]": {
+      "skip": "Shows one stranger's check read from the production Redis store, which a local build cannot reach. The same page component with the example report is shot at /dev-preview/home-v11-site-check-report, and the live report is checked after the push with a real check."
+    }
+  },
+  "map": [
+    {
+      "files": "public/images/home-v11/site-check/*",
+      "pages": [
+        "/site-check",
+        "/dev-preview/home-v11-site-check",
+        "/dev-preview/home-v11-site-check-report"
+      ]
+    }
+  ]
+}

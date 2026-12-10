@@ -20,6 +20,8 @@ run typecheck $bin/tsc --noEmit --incremental --tsBuildInfoFile "$PREPUSH_CACHE/
 [ ${#lint[@]} -gt 0 ] && run lint $bin/eslint --no-warn-ignored "${lint[@]}"
 run tests sh -c 'for s in test:unit check:editor; do npm run -s "$s" || exit 1; done'
 
+run site-check $bin/tsx --test src/lib/__tests__/site-check.test.ts src/lib/__tests__/site-check-token.test.ts
+
 failed=0
 for i in "${!pids[@]}"; do
   if ! wait "${pids[$i]}"; then

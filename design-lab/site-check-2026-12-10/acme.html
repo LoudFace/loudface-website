@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme · Invoicing for agencies (example site)</title>
+<!-- An example site with planted faults, checked by the real site-check render (site-qa-browser/render.mjs) so the
+     Site Check page shows the tool's own screenshots. Not a client and not a real company. -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color: #10233f; background: #fff; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 28px; border-bottom: 1px solid #e6ebf2; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 19px; }
+  .logo i { width: 22px; height: 22px; border-radius: 6px; background: #0f9d76; display: block; }
+  nav { display: flex; gap: 26px; font-size: 15px; }
+  nav a { color: #10233f; text-decoration: none; }
+  .hero { padding: 72px 28px 64px; background: #f2fbf7; }
+  .hero h1 { font-size: 46px; line-height: 1.05; letter-spacing: -0.02em; max-width: 620px; }
+  .hero p { margin-top: 16px; font-size: 18px; color: #4a5b73; max-width: 520px; line-height: 1.5; }
+  .ctas { position: relative; margin-top: 28px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; height: 46px; padding: 0 20px; border-radius: 10px; font-size: 15px; font-weight: 600; border: 0; text-decoration: none; cursor: pointer; }
+  .btn.green { background: #0f9d76; color: #fff; }
+  .btn.line { background: #fff; color: #10233f; border: 1px solid #c9d3e0; }
+  /* planted: a decorative review badge laid over the demo link on a phone */
+  .badge { position: absolute; left: 150px; top: 6px; padding: 8px 12px; border-radius: 10px; background: #fff; box-shadow: 0 6px 20px rgba(16,35,63,.16); font-size: 13px; font-weight: 600; display: none; }
+  .plans { padding: 64px 28px; }
+  .plans h2, .news h2 { font-size: 30px; letter-spacing: -0.01em; }
+  .row { margin-top: 24px; display: flex; gap: 16px; }
+  .plan { flex: 0 0 300px; padding: 22px; border: 1px solid #e6ebf2; border-radius: 14px; }
+  .plan b { display: block; font-size: 28px; margin-top: 8px; }
+  .plan p { margin-top: 8px; color: #4a5b73; font-size: 14px; line-height: 1.45; }
+  .news { padding: 56px 28px 72px; background: #f6f8fb; }
+  .news form { margin-top: 18px; display: flex; gap: 10px; max-width: 460px; }
+  .news input { flex: 1; height: 46px; border: 1px solid #c9d3e0; border-radius: 10px; padding: 0 14px; font-size: 15px; }
+  @media (max-width: 600px) {
+    header { padding: 14px 18px; }
+    nav { gap: 14px; font-size: 14px; }
+    nav a:nth-child(n+3) { display: none; }
+    .hero { padding: 44px 18px; }
+    .hero h1 { font-size: 34px; }
+    .badge { display: block; }
+    .plans, .news { padding-left: 18px; padding-right: 18px; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <span class="logo"><i></i>Acme</span>
+    <nav><a href="#plans">Pricing</a><a href="#news">Blog</a><a href="#plans">Customers</a><a href="#news">Docs</a></nav>
+  </header>
+  <section class="hero">
+    <h1>Send every client invoice on time, without the spreadsheet.</h1>
+    <p>Acme turns tracked hours into invoices your clients pay in days, not weeks.</p>
+    <div class="ctas">
+      <!-- planted: a button that does nothing -->
+      <button class="btn green" type="button">Start free trial</button>
+      <a class="btn line" href="#plans">Book a demo</a>
+      <span class="badge">★ 4.8 on G2</span>
+    </div>
+  </section>
+  <section class="plans" id="plans">
+    <h2>Plans for every size of agency</h2>
+    <!-- planted: three fixed-width cards that run past a phone's edge -->
+    <div class="row">
+      <div class="plan">Starter<b>$29</b><p>Up to 5 clients, invoices and reminders.</p></div>
+      <div class="plan">Studio<b>$79</b><p>Up to 25 clients, retainers and late fees.</p></div>
+      <div class="plan">Agency<b>$199</b><p>Unlimited clients, approvals and an API.</p></div>
+    </div>
+  </section>
+  <section class="news" id="news">
+    <h2>Get the agency billing newsletter</h2>
+    <!-- planted: a form that takes anything as an email address -->
+    <form novalidate onsubmit="event.preventDefault(); fetch('/subscribe', {method: 'POST', body: new FormData(this)});">
+      <input name="email" type="text" placeholder="Your work email">
+      <button class="btn green" type="submit">Subscribe</button>
+    </form>
+  </section>
+</body>
+</html>
