@@ -25,10 +25,10 @@
     }
   ],
   "card": {
-    "label": "AI visibility, same 73 prompts",
-    "value": "5.2% → 16.5%",
+    "label": "AI visibility, same 44 prompts",
+    "value": "8.5% → 29.5%",
     "valueSize": 64,
-    "caption": "Aug → 24–30 Oct 2026,\nPeec AI",
+    "caption": "Aug → 10–16 Dec 2026,\nPeec AI",
     "right": 62,
     "bottom": 92,
     "width": 470

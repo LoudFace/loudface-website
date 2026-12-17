@@ -1,0 +1,36 @@
+{
+  "slug": "stock-donator-organic-growth",
+  "note": "Stock Donator, public client. Front-left: the rebuilt homepage on Next.js. Back-right: the 2026 QCD rules guide, the top non-branded search page in Google Search Console (2–15 Dec 2026). Card: the headline page-one growth multiple.",
+  "theme": {
+    "background": "linear-gradient(140deg, #10261f 0%, #17352b 52%, #245746 100%)",
+    "bloom": "radial-gradient(1100px 780px at 14% 26%, rgba(230,204,142,.18), transparent 68%), radial-gradient(900px 700px at 92% 88%, rgba(8,20,16,.5), transparent 70%)",
+    "cardBg": "#faf8f4",
+    "cardValue": "#17352b",
+    "cardMuted": "rgba(23,53,43,.58)",
+    "cardRule": "rgba(23,53,43,.18)"
+  },
+  "panels": [
+    {
+      "url": "https://stockdonator.com/blog/qcd-rules-2026",
+      "chrome": "stockdonator.com/blog/qcd-rules-2026",
+      "scrollTo": 0,
+      "clipHeight": 760,
+      "style": { "left": 640, "top": 50, "width": 900, "z": 1 }
+    },
+    {
+      "url": "https://stockdonator.com/",
+      "chrome": "stockdonator.com",
+      "clipHeight": 720,
+      "style": { "left": -40, "top": 330, "width": 1000, "z": 2 }
+    }
+  ],
+  "card": {
+    "label": "Non-branded page-one rankings",
+    "value": "5.5×",
+    "valueSize": 96,
+    "caption": "Pre-launch week → 7 days to 15 Dec 2026,\nGoogle Search Console",
+    "right": 62,
+    "bottom": 92,
+    "width": 470
+  }
+}
