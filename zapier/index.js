@@ -13,7 +13,7 @@ const API = 'https://www.loudface.co/api/v1';
 const sampleCheck = {
   id: 'k3v9q2m8x1p7r4ta',
   status: 'finished',
-  site: 'https://acme.com/',
+  site: 'https://example.com/',
   created_at: '2026-12-10T09:04:11.020Z',
   finished_at: '2026-12-10T09:13:52.448Z',
   report_url: 'https://www.loudface.co/site-check/r/k3v9q2m8x1p7r4ta',
@@ -25,7 +25,7 @@ const sampleCheck = {
       severity: 'high',
       kind: 'dead_button',
       title: '"Start free trial" does nothing when clicked',
-      page_url: 'https://acme.com/',
+      page_url: 'https://example.com/',
       device: 'desktop',
       evidence: 'Pressed twice: the page did not change, open anything or go anywhere.',
       target_url: null,
@@ -84,7 +84,7 @@ module.exports = {
     fields: [
       {
         key: 'api_key',
-        label: 'API key',
+        label: 'API Key',
         required: true,
         type: 'password',
         helpText: 'Make one on your [Site Check account page](https://www.loudface.co/site-check/docs#key). It starts with lf_sc_.',
@@ -100,10 +100,10 @@ module.exports = {
   triggers: {
     check_finished: {
       key: 'check_finished',
-      noun: 'Site check',
+      noun: 'Site Check',
       display: {
         label: 'Site Check Finished',
-        description: 'Triggers when a site check you started from Zapier or the API finishes or fails, with every problem it found.',
+        description: 'Triggers when a site check finishes or fails, with every problem it found.',
       },
       operation: {
         type: 'polling',
@@ -120,14 +120,14 @@ module.exports = {
   creates: {
     run_check: {
       key: 'run_check',
-      noun: 'Site check',
+      noun: 'Site Check',
       display: {
-        label: 'Run a Site Check',
+        label: 'Run Site Check',
         description: 'Checks up to 50 pages of a site: every link and image, and each page on a laptop and a phone. The result arrives about ten minutes later through the Site Check Finished trigger.',
       },
       operation: {
         inputFields: [
-          { key: 'url', label: 'Website', required: true, helpText: 'The site to check, for example acme.com.' },
+          { key: 'url', label: 'Website', required: true, helpText: 'The address of the site to check, such as example.com.' },
         ],
         perform: async (z, bundle) => {
           const response = await z.request({ url: `${API}/checks`, method: 'POST', body: { url: bundle.inputData.url } });
