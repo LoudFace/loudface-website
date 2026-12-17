@@ -47,6 +47,7 @@ const SLUGS = {
   pond: 'pond-ai',
   hayes: 'hayes-media-organic-leads',
   transalis: 'transalis-ai-visibility',
+  stockDonator: 'stock-donator-organic-growth',
   dimer: 'dimer-health',
   ceipal: 'ceipal-wp-to-wf-migration',
   brandfirm: 'brandfirm',
@@ -74,6 +75,7 @@ const PROOF = {
   // /apply's proof row (2026-10-31): non-branded Google searches that show Hayes Media (result 2; 15.1× in eight weeks on 8 Nov)
   hayesSearches: ['hayes', 2],
   transalis: ['transalis', 1],
+  stockDonator: ['stockDonator', 1],
   dimer: ['dimer', 1],
   ceipal: ['ceipal', 2],
   brandfirm: ['brandfirm', 1],
@@ -126,7 +128,7 @@ function rolling(values: number[], n: number): number[] {
 export interface HomeV11Data {
   /** Each client's hockey stick: the published series with the steepest late climb that still ends at its high
    *  (scored 2026-10-09; Delshad's clean clicks, TradeMomentum's weekly clicks, Genie's impressions and clicks). */
-  hero: Record<'lf' | 'genie' | 'delshad' | 'tm' | 'stealth' | 'genieClicks', Series> & { health?: Series; toku?: Series; pond?: Series; hayes?: Series; transalis?: Series };
+  hero: Record<'lf' | 'genie' | 'delshad' | 'tm' | 'stealth' | 'genieClicks', Series> & { health?: Series; toku?: Series; pond?: Series; hayes?: Series; transalis?: Series; stockDonator?: Series };
   /** Weekly enquiries indexed to their baseline weeks: the homepage "Measured in leads" section and leads tiles. */
   leads: Record<'delshad' | 'genie', Series>;
   results: Record<'genie' | 'lf', Series>;
@@ -186,6 +188,8 @@ export const getHomeV11Data = cache(async (): Promise<HomeV11Data | null> => {
   const hayesTrend = hayes.indexedTrend?.points.filter((p) => p.date) ?? [];
   const transalis = ins('transalis');
   const transalisPts = transalis.topicClimb?.points ?? [];
+  const stockDonator = ins('stockDonator');
+  const sdTrend = stockDonator.indexedTrend?.points.filter((p) => p.date) ?? [];
 
   const genieWeekly = clicksPerWeek(gTrend, genie.engagementStart ?? '2026-07-05');
   const genieImpressions: Series = {
@@ -230,6 +234,9 @@ export const getHomeV11Data = cache(async (): Promise<HomeV11Data | null> => {
         start: transalis.engagementStart ?? '2026-06-09',
       } : undefined,
       hayes: hayesTrend.length ? { dates: hayesTrend.map((p) => p.date as string), values: rolling(hayesTrend.map((p) => p.impressions), 7), start: hayes.engagementStart ?? '2026-09-04' } : undefined,
+      // Stock Donator (2026-12-17): prints non-branded page-one rankings (result 1, 5.5×) over daily Google impressions
+      // (seven-day mean, indexed to October 2026 = 100, 20 European countries left out); caption names both.
+      stockDonator: sdTrend.length ? { dates: sdTrend.map((p) => p.date as string), values: rolling(sdTrend.map((p) => p.impressions), 7), start: stockDonator.engagementStart ?? '2026-11-02' } : undefined,
     },
     leads: {
       delshad: { dates: (delshad.leadGrowth?.points ?? []).map((p) => p.week), values: (delshad.leadGrowth?.points ?? []).map((p) => p.value), start: delshad.engagementStart ?? '2026-06-04', bars: true },
