@@ -156,7 +156,7 @@
         "claim": "grew Google impressions a day",
         "chartLabel": "Google impressions a day",
         "source": "Search Console",
-        "tip": "the May average"
+        "tip": "the week the work began"
       },
       {
         "client": "TradeMomentum",
@@ -275,7 +275,7 @@
     },
     "report": {
       "heading": "Monthly report",
-      "meta": "Delshad Legal · Sep",
+      "meta": "Delshad Legal · Nov",
       "chipOneLabel": "case enquiries a week",
       "chipTwoLabel": "law firms in AI answers",
       "tip": "the weeks before August"

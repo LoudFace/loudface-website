@@ -101,21 +101,21 @@
     },
     {
       "title": "Results from three AI-native clients",
-      "html": "<p>A stealth fintech client sells an AI product; it is under NDA, so we do not name it. On a fixed set of tracked buyer prompts, comparing the first 30 days of the programme against the latest 30 days, AI visibility rose more than 5x and share of voice rose more than 5x against an unfiltered competitor set. ChatGPT visibility rose 13x. Average position when named improved to under 2. The two 30-day windows are 83 days apart, end to end.</p><p>Pond (joinpond.ai) runs an AI workforce marketplace. AI visibility tripled from a near-zero base in the first four weeks, and average position when named improved from about 3 to about 2. The base is small and the programme is four weeks old, so read it as a standing start.</p><p>Eraser (eraser.io) describes itself as \"AI for diagrams that matter\", and its own site states, \"Create technical diagrams using AI\". The <a href=\"/case-studies/eraser\">Eraser case study</a> covers a website redesign and the maintenance work that followed it, and it publishes no percentage, no multiplier and no window.</p><p>All three sell an AI product rather than software that uses AI internally. The <a href=\"/case-studies/stealth-fintech-ai-visibility\">Stealth Fintech case study</a> follows the same client over a different window, and the <a href=\"/case-studies/genie-teacher-organic-growth\">Genie Teacher</a> case study documents the same method in another category. The stealth fintech and Pond figures are AI visibility, share of voice and average position readings. None of them is a revenue figure.</p>",
+      "html": "<p>A stealth fintech client sells an AI product; it is under NDA, so we do not name it. On a fixed set of tracked buyer prompts, comparing the first 30 days of the programme against the latest 30 days, AI visibility rose more than 5x and share of voice rose more than 5x against an unfiltered competitor set. ChatGPT visibility rose 13x. Average position when named improved to under 2. The two 30-day windows are 83 days apart, end to end.</p><p>Pond (joinpond.ai) runs an AI workforce marketplace. In the <a href=\"/case-studies/pond-ai\">Pond case study</a>, daily Google impressions outside Pond's name rose 59× from the week its first new page went live (7 to 13 September) to the seven days to 15 December 2026 (25× its August baseline), and \"upwork alternatives\" reached average position 7.5 over 9 to 15 December. Across tracked buyer prompts on ChatGPT, Gemini and Google AI Overviews, AI visibility rose 2.2× (from 1.0% over 20 August to 10 September to 2.2% over 17 September to 16 October 2026), with its first ChatGPT citation landing one day after publishing.</p><p>Eraser (eraser.io) describes itself as \"AI for diagrams that matter\", and its own site states, \"Create technical diagrams using AI\". The <a href=\"/case-studies/eraser\">Eraser case study</a> covers a website redesign and the maintenance work that followed it, and it publishes no percentage, no multiplier and no window.</p><p>All three sell an AI product rather than software that uses AI internally. The <a href=\"/case-studies/stealth-fintech-ai-visibility\">Stealth Fintech case study</a> follows the same client over a different window, and the <a href=\"/case-studies/genie-teacher-organic-growth\">Genie Teacher</a> case study documents the same method in another category. The stealth fintech and Pond figures are AI visibility, share of voice, ranking and search impression readings. None of them is a revenue figure.</p>",
       "panel": {
-        "title": "Pond, first 14 days against the latest 14 days",
+        "title": "Pond, verified case study figures",
         "stats": [
           {
-            "value": "Tripled",
-            "label": "AI visibility, from a near-zero base"
+            "value": "59×",
+            "label": "Google impressions per day outside Pond's name, 7 to 13 Sep to 7 days to 15 Dec 2026"
           },
           {
-            "value": "4x",
-            "label": "Share of voice against an unfiltered competitor set"
+            "value": "2.2×",
+            "label": "AI visibility across ChatGPT, Gemini and AI Overviews (1.0% to 2.2%, Aug to Oct 2026)"
           },
           {
-            "value": "About 2",
-            "label": "Average position when named, from about 3"
+            "value": "1 day",
+            "label": "From publishing to first ChatGPT citation (28 Sep to 29 Sep 2026)"
           }
         ]
       }
@@ -146,7 +146,7 @@
       },
       {
         "question": "Does LoudFace have AI-native clients?",
-        "answer": "Yes, three. A stealth fintech client (under NDA) sells an AI product, and on a fixed prompt set its AI visibility rose more than 5x across two 30-day windows 83 days apart, with ChatGPT up 13x and average position when named improving to under 2. Pond is an AI workforce marketplace, and its AI visibility tripled from a near-zero base in the first four weeks. Eraser describes itself as \"AI for diagrams that matter\", and its case study publishes no AI-search figure. None of these is a revenue figure."
+        "answer": "Yes, three. A stealth fintech client (under NDA) sells an AI product, and on a fixed prompt set its AI visibility rose more than 5x across two 30-day windows 83 days apart, with ChatGPT up 13x and average position when named improving to under 2. Pond is an AI workforce marketplace whose daily non-branded Google impressions rose 59× from the week its first new page went live to the seven days to 15 December 2026, alongside a 2.2× AI visibility lift across ChatGPT, Gemini and Google AI Overviews. Eraser describes itself as \"AI for diagrams that matter\", and its case study publishes no AI-search figure. None of these is a revenue figure."
       },
       {
         "question": "Do comparison and review pages still matter for an AI startup?",

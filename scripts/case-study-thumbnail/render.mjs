@@ -84,7 +84,7 @@ async function capture(panel, index) {
     viewport: { width: vw, height: vh },
     deviceScaleFactor: 2,
   });
-  await page.goto(panel.url, { waitUntil: 'networkidle', timeout: 60_000 });
+  await page.goto(panel.url, { waitUntil: panel.waitUntil ?? 'networkidle', timeout: 60_000 });
   // The site animates in on scroll; give it room to settle before capture.
   await page.waitForTimeout(1500);
   for (const sel of panel.hideSelectors ?? []) {

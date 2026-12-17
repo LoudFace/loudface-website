@@ -1,0 +1,40 @@
+{
+  "slug": "pond-ai",
+  "note": "Pond AI, public client. Front-left: the homepage. Back-right: the Upwork alternatives comparison guide, ranking at average position 7.5 (9–15 Dec 2026). Card: the headline non-branded Google impressions multiple.",
+  "theme": {
+    "background": "linear-gradient(140deg, #0f172a 0%, #1d3a8a 52%, #2563eb 100%)",
+    "bloom": "radial-gradient(1100px 780px at 14% 26%, rgba(147,197,253,.18), transparent 68%), radial-gradient(900px 700px at 92% 88%, rgba(10,16,38,.52), transparent 70%)",
+    "cardBg": "#f8faff",
+    "cardValue": "#1d3a8a",
+    "cardMuted": "rgba(15,23,42,.54)",
+    "cardRule": "rgba(29,58,138,.2)"
+  },
+  "panels": [
+    {
+      "url": "https://joinpond.ai/blog/upwork-alternatives",
+      "chrome": "joinpond.ai/blog/upwork-alternatives",
+      "waitUntil": "load",
+      "hideSelectors": ["#pond-consent"],
+      "scrollTo": 0,
+      "clipHeight": 760,
+      "style": { "left": 640, "top": 50, "width": 900, "z": 1 }
+    },
+    {
+      "url": "https://joinpond.ai/",
+      "chrome": "joinpond.ai",
+      "waitUntil": "load",
+      "hideSelectors": ["#pond-consent"],
+      "clipHeight": 720,
+      "style": { "left": -40, "top": 330, "width": 1000, "z": 2 }
+    }
+  ],
+  "card": {
+    "label": "Non-branded Google impressions",
+    "value": "59×",
+    "valueSize": 96,
+    "caption": "First live page week → 7 days to 15 Dec 2026,\nGoogle Search Console",
+    "right": 62,
+    "bottom": 92,
+    "width": 470
+  }
+}

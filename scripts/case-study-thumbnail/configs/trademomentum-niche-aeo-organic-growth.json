@@ -1,0 +1,36 @@
+{
+  "slug": "trademomentum-niche-aeo-organic-growth",
+  "note": "TradeMomentum, public client. Front-left: the homepage. Back-right: the Day Trading Setup Checklist article. Card: the headline weekly Google clicks multiple through 4 Dec 2026 (replacing the earlier 11.7x impressions card).",
+  "theme": {
+    "background": "linear-gradient(140deg, #1b5c34 0%, #144928 52%, #0b2d18 100%)",
+    "bloom": "radial-gradient(1100px 780px at 14% 26%, rgba(163,230,53,.14), transparent 68%), radial-gradient(900px 700px at 92% 88%, rgba(5,20,10,.5), transparent 70%)",
+    "cardBg": "#f6f8f4",
+    "cardValue": "#144928",
+    "cardMuted": "rgba(15,23,42,.54)",
+    "cardRule": "rgba(20,73,40,.22)"
+  },
+  "panels": [
+    {
+      "url": "https://www.trademomentum.org/blog/day-trading-setup-checklist",
+      "chrome": "www.trademomentum.org/blog/day-trading-setup-checklist",
+      "scrollTo": 0,
+      "clipHeight": 760,
+      "style": { "left": 640, "top": 50, "width": 900, "z": 1 }
+    },
+    {
+      "url": "https://www.trademomentum.org/",
+      "chrome": "www.trademomentum.org",
+      "clipHeight": 700,
+      "style": { "left": -40, "top": 330, "width": 1000, "z": 2 }
+    }
+  ],
+  "card": {
+    "label": "Google clicks per week",
+    "value": "13.2×",
+    "valueSize": 96,
+    "caption": "Week of 1 Sep 2025 → 7 days to 4 Dec 2026,\nGoogle Search Console",
+    "right": 62,
+    "bottom": 92,
+    "width": 470
+  }
+}
