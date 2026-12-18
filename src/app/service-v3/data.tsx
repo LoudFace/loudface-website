@@ -956,9 +956,9 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         </>
       ),
       blurb:
-        'LoudFace is a full-stack organic growth agency for B2B SaaS and fintech, with AI visibility measured per engine. We engineer your content, entity signals, and third-party presence so ChatGPT, Perplexity, and Google AI Overviews name you when a buyer asks which vendor to pick — measured as share of answer, not just traffic.',
+        'From $5k a month, one LoudFace team handles GEO, AEO, SEO and CRO for Series A–C B2B SaaS companies. We engineer your content, entity signals, and third-party presence so ChatGPT, Perplexity, and Google AI Overviews name you when a buyer asks which vendor to pick — measured per engine as share of answer.',
       secondary: AUDIT,
-      chip: { value: '97.8%', label: 'Toku AI visibility, core prompt' },
+      chip: { value: '8.5% → 28.2%', label: 'Transalis AI visibility, 44 unchanged prompts (Aug vs. Dec 2026)' },
       main: { ...shot('toku', 'Toku, cited by AI engines after LoudFace’s GEO program'), rpillLabel: 'GEO program', rpillClient: 'Toku' },
       frag: shot('montblanc', ''),
     },
@@ -972,7 +972,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
       lede:
         'Being cited by an AI engine is a chain: the page has to be reachable, extractable, and trusted — and present in the corpus the engine retrieves from. We own every link in it.',
       tiles: [
-        { title: 'AI citation tracking', desc: 'A live Peec panel across ChatGPT, Perplexity, and Google AI Overviews, reported per engine every week. It’s the panel behind Toku’s share-of-answer snapshot on its core prompt.' },
+        { title: 'AI citation tracking', desc: 'A live Peec panel across ChatGPT, Perplexity, and Google AI Overviews, reported per engine every week. Over the seven days to 16 December 2026, transalis.com was the #1 most-cited website on its tracked buyer prompts across all three engines.' },
         { title: 'Content built for extraction', desc: 'Answer-first pages that hand the engine a liftable unit — a ranked roster, a hard-number table, a tight TL;DR — in the first screen. Engines quote pre-formatted units; prose-only pages get retrieved and passed over.' },
         { title: 'Entity and schema structuring', desc: 'Consistent entity language plus Service, FAQPage, and ItemList schema, so engines resolve who you are and what you sell. We map your brand to knowledge-graph entities and mark up every liftable unit.' },
         { title: 'Third-party corpus presence', desc: 'Placement in the rosters, reviews, and communities each engine retrieves from. An engine can only cite a page that reaches its retrieved set — so we get you into the vendor lists and community threads the models pull.' },
@@ -1023,9 +1023,9 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         </>
       ),
       lede:
-        'What separates GEO programs isn’t whether they claim the label — it’s whether they can show a per-engine visibility number and the pages that earned it. Ours is public. Toku, on the prompt “best stablecoin payroll providers”, went from near zero to 97.8% of AI answers, the highest of any brand on that prompt in the 30-day read ending 19 August 2026.',
-      hero: { num: '97.8%', label: 'Toku’s AI visibility on its core prompt (30-day Peec reading ending 19 August 2026; average cited position 3.1 on that prompt)', src: 'Toku · GEO' },
-      extra: { num: '7+', label: 'AI engines monitored — ChatGPT, Perplexity, Gemini, and more' },
+        'What separates GEO programs isn’t whether they claim the label — it’s whether they can show a per-engine visibility number and the pages that earned it. Over the seven days to 16 December 2026, transalis.com was the #1 most-cited website on its tracked buyer prompts across ChatGPT (24.0%), Perplexity (32.1%) and Google AI Overviews (33.0%).',
+      hero: { num: '8.5% → 28.2%', label: 'Transalis AI visibility on the same 44 buyer prompts, 27 July–23 August vs. 30 days to 16 December 2026 (3.3×)', src: 'Transalis · Peec AI' },
+      extra: { num: '97.8%', label: 'During our 18-month engagement with Toku, AI visibility on “best stablecoin payroll providers” rose from zero to 97.8% (30-day read ending 19 August 2026; average cited position 3.1).' },
     },
     faq: {
       title: (
@@ -1041,7 +1041,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         { q: 'Can you guarantee citations in ChatGPT?', aHtml: 'No, and walk away from anyone who does. The strongest public study found AI answers return a different brand list more than 99% of the time on repeat runs, so tomorrow’s exact citation is never guaranteed. What we control and grow is your consideration-set membership and your visibility rate over many samples. We measure it. We don’t promise it.' },
         { q: 'How is GEO different from SEO?', aHtml: 'SEO competes to rank a link you click. GEO competes to be the answer the engine synthesizes and cites. The citation sets barely overlap — ranking first on Google does not hand you the AI answer. That gap is the entire reason GEO is a distinct program and not a rename of your SEO retainer.' },
         { q: 'Do I still need SEO if I invest in GEO?', aHtml: 'Yes. Google’s AI Overviews run on the same core ranking systems as organic Search, and every generative engine retrieves before it cites, so the technical health and authority that rank you keep feeding the retrieval pools. Dropping SEO cuts the ground out from under GEO, which is why we run them as one program.' },
-        { q: 'Seven questions to ask any GEO agency (including us)', aHtml: '<strong>1.</strong> Ask for your share of answer today — a real agency shows a per-engine baseline on the first call. <strong>2.</strong> Ask whether they report per engine or blended; a blended number hides the engine you’re losing. <strong>3.</strong> Ask what liftable artifact each page ships. <strong>4.</strong> Ask how they handle off-page — engines cite third-party lists heavily. <strong>5.</strong> Ask for named, numbered outcomes (ours: Toku, cited in 97.8% of AI answers on its core prompt, a 30-day read ending 19 August 2026, average cited position 3.1 on that prompt). <strong>6.</strong> Ask for the honest timeline. <strong>7.</strong> Ask for the pricing floor in writing — ours is public: from $5,000 per month.' },
+        { q: 'Seven questions to ask any GEO agency (including us)', aHtml: '<strong>1.</strong> Ask for your share of answer today — a real agency shows a per-engine baseline on the first call. <strong>2.</strong> Ask whether they report per engine or blended; a blended number hides the engine you’re losing. <strong>3.</strong> Ask what liftable artifact each page ships. <strong>4.</strong> Ask how they handle off-page — engines cite third-party lists heavily. <strong>5.</strong> Ask how many prompts the result covers and whether they changed (ours: Transalis grew from 8.5% to 28.2% on the same 44 buyer prompts, 27 July–23 August vs. 30 days to 16 December 2026; Toku’s 97.8% measured one prompt over the 30 days ending 19 August 2026). <strong>6.</strong> Ask for the honest timeline. <strong>7.</strong> Ask for the pricing floor in writing — ours is public: from $5,000 per month.' },
       ],
     },
     rel: {
