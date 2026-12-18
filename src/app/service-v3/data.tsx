@@ -672,9 +672,9 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         </>
       ),
       blurb:
-        'LoudFace is a full-stack organic growth agency for B2B SaaS and fintech, with AI visibility measured per engine. We run SEO, AEO, and GEO as one program, so you can rank on Google and get cited inside ChatGPT, Perplexity, and Google AI Overviews when buyers ask which vendor to pick. We ran the playbook on our own site: 0.13% of non-branded AI answers in April 2026, 21.5% over 18 to 28 September 2026 (ChatGPT 38.8%, Google AI Overviews 14.3%, Perplexity 11.2%), on the 141 non-branded prompts we track after a 17 September prompt cut that lifts the reading.',
+        'From $5k a month, one LoudFace team handles SEO, AEO and CRO for Series A–C B2B SaaS companies. We help buyers find you on Google, see you in AI answers and book a demo. For Transalis, an EDI software company, AI visibility grew 3.3× (8.5% to 28.2%) across 44 unchanged buyer prompts (27 July–23 August vs. 30 days to 16 December 2026).',
       secondary: AUDIT,
-      chip: { value: '0.13% → 21.5%', label: 'LoudFace’s own site, non-branded AI answers, April to 18–28 September 2026' },
+      chip: { value: '8.5% → 28.2%', label: 'Transalis AI visibility, 44 unchanged prompts (Aug vs. Dec 2026)' },
       main: { ...shot('toku', 'Toku website grown by LoudFace for AI visibility'), rpillLabel: 'SEO & AEO', rpillClient: 'Toku' },
       frag: shot('hoxhunt', ''),
     },
@@ -738,9 +738,9 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         </>
       ),
       lede:
-        'The authority that ranks you on Google is what teaches an AI engine to trust you. We build SEO, AEO, and GEO into one program instead of three invoices. Toku, on the prompt “best stablecoin payroll providers”, went from near zero to 97.8% of AI answers, the highest of any brand on that prompt in the 30-day read ending 19 August 2026.',
-      hero: { num: '0.13% → 21.5%', label: 'of non-branded AI answers from April to 18–28 September 2026, running the same playbook on our own site', src: 'LoudFace · Peec AI' },
-      extra: { num: '97.8%', label: 'Toku AI visibility on its core stablecoin-payroll prompt (30-day Peec reading ending 19 August 2026; average cited position 3.1 on that prompt)' },
+        'Over the seven days to 16 December 2026, transalis.com was the #1 most-cited website on its tracked buyer prompts across ChatGPT (24.0% of answers), Perplexity (32.1%) and Google AI Overviews (33.0%), alongside 4.8× more page-one non-branded Google rankings from June to December 2026.',
+      hero: { num: '8.5% → 28.2%', label: 'AI visibility on the same 44 buyer prompts, 27 July–23 August vs. 30 days to 16 December 2026 (3.3×)', src: 'Transalis · Peec AI' },
+      extra: { num: '97.8%', label: 'During our 18-month engagement with Toku, AI visibility for “best stablecoin payroll providers” rose from zero to 97.8%. Its average cited position was 3.1 in the 30 days ending 19 August 2026.' },
     },
     comparison: {
       title: 'SEO vs AEO vs GEO: what’s the difference?',
@@ -780,7 +780,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         { q: 'How do you measure AI visibility?', aHtml: 'We track a set of buyer prompts across the engines and measure how often your brand is cited, at what position, and against which competitors. The core metrics are visibility, share of answer, and average position inside the answer, reported weekly and tied back to branded search and pipeline. The methodology is public: <a href="/blog/we-ran-aeo-on-ourselves">we published the 90-day study we ran on our own site</a>.' },
         { q: 'How fast can AI citations land?', aHtml: 'Faster than most agencies admit and slower than most vendors promise, depending on the surface. Google AI Overviews can pick up a well-structured page within days because it rides Google’s index. ChatGPT and Perplexity citations usually take weeks of consistent publishing. Dominant visibility on a competitive prompt cluster takes a quarter or more. We set expectations by surface instead of quoting one blended number.' },
         { q: 'How much does an AEO agency cost?', aHtml: 'Most B2B SaaS SEO and AEO programs at LoudFace start <strong>from $5k per month</strong> as a continuous Autopilot retainer; fixed-scope engagements run inside a retainer with a three-month minimum. After the foundation audit you get a fixed monthly proposal scoped to the goals in your 90-day roadmap. <a href="/pricing">See full pricing and tiers.</a>' },
-        { q: 'How long before I see results?', aHtml: 'Technical fixes and early AEO wins often move inside the first 30 to 60 days. Content authority and organic rankings compound over 90 to 180 days. We set 90-day goals and report against them honestly, with no inflated projections. Running this program on our own site moved us from 0.13% of non-branded AI answers in April 2026 to 21.5% over 18 to 28 September 2026: ChatGPT 38.8%, Google AI Overviews 14.3%, Perplexity 11.2% (Peec AI), measured after a 17 September prompt cut that lifts the reading.' },
+        { q: 'How long before I see results?', aHtml: 'It depends on the goal. In six weeks, Stock Donator had 5.5× as many non-branded Google rankings on page one. For AI visibility, Peec AI tracked the same 44 buyer prompts for Transalis from July onward: Transalis appeared in 8.5% of answers from 27 July to 23 August and 28.2% over the 30 days to 16 December 2026 (peaking at 29.5% over 10–16 December).' },
         { q: 'Do you only work with Webflow sites?', aHtml: 'No. Webflow is a delivery capability we happen to be deep in rather than a requirement. The program runs the same on Next.js, Sanity, WordPress, or whatever your marketing site is built on. If you are on Webflow, the same team ships the site changes without a handoff.' },
         { q: 'What happens in the first 90 days of an AEO engagement?', aHtml: 'Kickoff within 48 hours of signature, then a packed week one: access, technical fixes (canonical tags, sitemap, H1s, schema), the per-engine baseline that opens <a href="/methodology">our published eight-stage methodology</a>, one fixed entity sentence, a 90-day roadmap with three to five measurable goals, and the first calibration articles drafted and reviewed with you. You see shipped work inside five days. From there the program ships weekly: entity-first content, technical fixes, structured data, and distribution, with a weekly showcase and a written report every Friday. Months two and three run 20 or more articles a month and 8 to 12 off-site placements a month, and that is where the first movement in AI visibility and the first attributed leads usually land.' },
         { q: 'What results should an AEO agency show you?', aHtml: 'Receipts, not decks. Per-prompt visibility with position, the actual AI answers your buyers see, and movement tied to a named measurement window. If an agency cannot show which prompts it moved and when, it is reporting activity rather than results. For HR software, see our <a href="/seo-for/hr-tech">SEO, AEO and GEO approach for HR tech SaaS</a>.' },
@@ -815,9 +815,9 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         </>
       ),
       blurb:
-        'One senior team runs SEO, AEO and GEO, content, and CRO as a single organic growth program. We ran the same playbook on our own site: 0.13% of non-branded AI answers in April 2026, 21.5% over 18 to 28 September 2026 (ChatGPT 38.8%, Google AI Overviews 14.3%, Perplexity 11.2%), on the 141 non-branded prompts we track after a 17 September prompt cut that lifts the reading.',
+        'For Series A–C B2B SaaS companies, one LoudFace team runs SEO, AEO and CRO from $5k a month. We write the pages buyers find through Google and AI search, then test what gets them to enquire. Genie Teacher grew weekly lead requests 5.8× in September 2026 vs. the prior seven weeks.',
       secondary: AUDIT,
-      chip: { value: '164×', label: 'Google impressions a day, Genie Teacher' },
+      chip: { value: '216×', label: 'growth in daily Google impressions, Genie Teacher (Jul–Nov 2026)' },
       main: { ...shot('hoxhunt', 'Hoxhunt website, a LoudFace client engagement'), rpillLabel: 'Organic growth', rpillClient: 'Hoxhunt' },
       frag: shot('dimer', ''),
     },
@@ -882,7 +882,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
       ),
       lede:
         'Paid stops the day the budget stops. An organic program keeps compounding: every cited page makes the next citation easier, and every ranking feeds the next one.',
-      hero: { num: '0.13% → 21.5%', label: 'of non-branded AI answers from April to 18–28 September 2026, running the same playbook on our own site', src: 'LoudFace · Peec AI' },
+      hero: { num: '5.8×', label: 'weekly lead requests for Genie Teacher (first three weeks of Sep 2026 vs. prior seven weeks)', src: 'Genie Teacher · PostHog' },
       extra: { num: '+49%', label: 'CodeOp organic clicks up 49% and impressions up 43% in four months' },
     },
     comparison: {
@@ -919,7 +919,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         { q: 'What is the difference between organic growth and performance marketing?', aHtml: 'Performance marketing buys demand while the budget runs: paid search, paid social, retargeting. Organic growth builds assets that keep working after they ship: pages that rank, get cited by AI engines, and convert. Most B2B SaaS needs both for a while, with paid tapering as the organic channel compounds.' },
         { q: 'What does the program include?', aHtml: 'Four tracks on one roadmap: search and answer engines (SEO plus AEO/GEO), a weekly content engine, conversion optimization, and authority building. One team ships all four, so work does not queue between agencies. The deep dives live on the <a href="/services/seo-aeo">SEO &amp; AEO</a>, <a href="/services/geo-agency">GEO</a>, and <a href="/services/cro">CRO</a> pages, and the delivery system behind the program is <a href="/services/growth-autopilot">Growth Autopilot</a>.' },
         { q: 'How is this different from hiring an SEO agency?', aHtml: 'A pure SEO retainer optimizes one channel. An organic growth program treats rankings as one input to pipeline: it adds AI-engine citations, the content that earns them, and the conversion layer built to turn visits into booked calls. You get one roadmap and one accountable team instead of three vendors pointing at each other.' },
-        { q: 'How long until organic growth shows results?', aHtml: 'Early technical and AEO wins move inside the first 30 to 60 days. Content authority and rankings compound over 90 to 180 days. Running this program on our own site moved us from 0.13% of non-branded AI answers in April 2026 to 21.5% over 18 to 28 September 2026 (ChatGPT 38.8%, Google AI Overviews 14.3%, Perplexity 11.2%), measured after a 17 September prompt cut that lifts the reading, and the <a href="/blog/we-ran-aeo-on-ourselves">full study is public</a>.' },
+        { q: 'How long until organic growth shows results?', aHtml: 'Stock Donator earned 5.5× as many non-branded page-one Google rankings in six weeks. For Genie Teacher, daily Google impressions grew 216× between the week we started work (29 June–5 July) and the seven days ending 19 November 2026. Weekly clicks grew 126×.' },
         { q: 'How much does an organic growth agency cost?', aHtml: 'LoudFace programs start <strong>from $5k per month</strong> as a continuous Autopilot retainer; fixed-scope engagements run inside a retainer with a three-month minimum. After the growth audit you get a fixed monthly proposal scoped to your 90-day roadmap. <a href="/pricing">See full pricing and tiers.</a>' },
         { q: 'Should we stop running paid ads?', aHtml: 'Usually no. Paid captures demand you cannot reach organically yet, and it is the fastest way to test messaging. The goal is sequencing: keep paid where it pays back while the organic program builds the channel that lowers blended acquisition cost over time.' },
         { q: 'Who is the program for?', aHtml: 'B2B SaaS from Series A to Series C, roughly $1M ARR and up, that wants pipeline from search and AI answers without hiring a four-person in-house team. If you are earlier than that, the honest advice is founder-led content first.' },

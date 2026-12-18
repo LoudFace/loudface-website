@@ -3,6 +3,7 @@ import { POSTHOG_DISTINCT_ID_COOKIE } from './lib/consent';
 import { MARKDOWN_RENDER_HEADER } from './lib/markdown-page';
 import { CONTENT_USAGE } from './lib/agent-policy';
 import { REFERRAL_TAG_COOKIE, REFERRAL_TAG_MAX_AGE, cleanReferralTag } from './lib/referral-tag';
+import { FIRST_TOUCH_COOKIE, FIRST_TOUCH_MAX_AGE, classifyFirstTouch, parseFirstTouch, serializeFirstTouch } from './lib/first-touch';
 
 const DISTINCT_ID_MAX_AGE = 60 * 60 * 24 * 365; // 12 months
 
@@ -154,6 +155,30 @@ export default function proxy(request: NextRequest) {
       sameSite: 'lax',
       secure: request.nextUrl.protocol === 'https:',
     });
+  }
+
+  if (!parseFirstTouch(request.cookies.get(FIRST_TOUCH_COOKIE)?.value)) {
+    const touch = classifyFirstTouch(
+      request.headers.get('referer'),
+      request.nextUrl.searchParams.get('utm_source'),
+      pathname,
+      {
+        utmMedium: request.nextUrl.searchParams.get('utm_medium'),
+        clickId: request.nextUrl.searchParams.get('gclid')
+          ? 'gclid'
+          : request.nextUrl.searchParams.get('fbclid')
+            ? 'fbclid'
+            : null,
+      },
+    );
+    if (touch) {
+      response.cookies.set(FIRST_TOUCH_COOKIE, serializeFirstTouch(touch), {
+        maxAge: FIRST_TOUCH_MAX_AGE,
+        path: '/',
+        sameSite: 'lax',
+        secure: request.nextUrl.protocol === 'https:',
+      });
+    }
   }
 
   return response;

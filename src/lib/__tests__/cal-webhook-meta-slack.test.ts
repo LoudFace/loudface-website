@@ -3,7 +3,8 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { buildCalBookingConfig, extractCalWebhookUtm } from '../cal-attribution';
 import { isMetaAdBooking } from '../meta-approval';
@@ -165,4 +166,69 @@ describe('Slack #new-leads phone surfacing & Cal webhook wiring', () => {
     const routeSrc = readFileSync(new URL('../../app/api/webhooks/cal/route.ts', import.meta.url), 'utf8');
     assert.match(routeSrc, /extractCalWebhookUtm\(/);
   });
+});
+
+it('sends only allowlisted booking attribution to both PostHog calls', async () => {
+  const client = { identify: (data: unknown) => calls.push(data), capture: (data: unknown) => calls.push(data),
+    shutdown: async () => {} };
+  const calls: unknown[] = [];
+  const localRequire = createRequire(import.meta.url);
+  const id = localRequire.resolve('../posthog-server');
+  const previous = localRequire.cache[id];
+  const secret = process.env.CAL_WEBHOOK_SECRET;
+  const route = localRequire.resolve('../../app/api/webhooks/cal/route');
+  const previousRoute = localRequire.cache[route];
+  try {
+    localRequire.cache[id] = { exports: { getPostHogServer: () => client } } as NodeModule;
+    process.env.CAL_WEBHOOK_SECRET = 'test-only';
+    const { POST } = localRequire(route) as typeof import('../../app/api/webhooks/cal/route');
+    const metadata = { first_touch_source: ' chatgpt ', first_touch_channel: 'ai',
+      first_touch_referrer: 'chatgpt.com', first_touch_path: '/blog?email=private', notes: 'private' };
+    for (const [key, label, value, expected] of [
+      ['ai_prompt', undefined, '  Best AEO agencies 2025-2026?  ', 'Best AEO agencies 2025-2026?'],
+      ['ai_prompt', undefined, '2025-2026 12-month SEO plan', '2025-2026 12-month SEO plan'],
+      ['generated', 'If you found us via AI or search, what did you ask?', 'x'.repeat(210), 'x'.repeat(200)],
+      ['other', 'What did you ask your last agency to do?', 'private', undefined],
+      ['ai_prompt', 'Phone', 'private', undefined],
+      ['ai_prompt', undefined, 'private@example.org', undefined],
+      ['ai_prompt', undefined, '+1 415 555 0123', undefined],
+      ['ai_prompt', undefined, 'Call +1 415\u2011555\u20110199', undefined],
+      ['aiPrompt', undefined, 'private', undefined],
+    ]) {
+      calls.length = 0;
+      const body = JSON.stringify({ triggerEvent: 'BOOKING_CREATED', payload: {
+        attendees: [{ email: 'buyer@example.org' }], metadata,
+        responses: { source: { value: 'Google' }, notes: { value: 'private' }, budget: { value: 'private' },
+          phone: { value: 'private' }, [key!]: { label, value } },
+      } });
+      const response = await POST(new Request('https://www.loudface.co/api/webhooks/cal', {
+        method: 'POST', body, headers: { 'x-cal-signature-256': createHmac('sha256', 'test-only').update(body).digest('hex') },
+      }));
+      assert.equal(response.status, 200);
+      assert.equal(calls.length, 2);
+      assert.match(JSON.stringify(calls), /call_booked/);
+      assert.doesNotMatch(JSON.stringify(calls), /private|415 555/);
+      const [identifyCall, captureCall] = calls as Array<{ properties: Record<string, unknown> }>;
+      // Person identify writes first-touch attribution via $set_once so rebookings never overwrite it.
+      const setProps = identifyCall.properties.$set as Record<string, unknown>;
+      const setOnceProps = identifyCall.properties.$set_once as Record<string, unknown>;
+      assert.equal(setProps.lead_source, 'Google');
+      assert.equal(setOnceProps.ai_prompt, expected);
+      assert.equal(setOnceProps.first_touch_source, 'chatgpt');
+      assert.equal(setOnceProps.first_touch_channel, 'ai');
+      assert.equal(setOnceProps.first_touch_referrer, 'chatgpt.com');
+      assert.equal(setOnceProps.first_touch_path, '/blog');
+      // Capture event carries both lead_source and first-touch properties directly.
+      assert.equal(captureCall.properties.ai_prompt, expected);
+      assert.equal(captureCall.properties.lead_source, 'Google');
+      assert.equal(captureCall.properties.first_touch_source, 'chatgpt');
+      assert.equal(captureCall.properties.first_touch_channel, 'ai');
+      assert.equal(captureCall.properties.first_touch_referrer, 'chatgpt.com');
+      assert.equal(captureCall.properties.first_touch_path, '/blog');
+    }
+  } finally {
+    if (previous) localRequire.cache[id] = previous; else delete localRequire.cache[id];
+    if (previousRoute) localRequire.cache[route] = previousRoute; else delete localRequire.cache[route];
+    if (secret === undefined) delete process.env.CAL_WEBHOOK_SECRET; else process.env.CAL_WEBHOOK_SECRET = secret;
+  }
 });

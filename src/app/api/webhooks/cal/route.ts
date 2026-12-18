@@ -1,3 +1,4 @@
+import { cleanLandingPath } from '@/lib/first-touch';
 import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { sendMetaScheduleEvent } from '@/lib/meta-capi';
@@ -34,13 +35,7 @@ type CalWebhookPayload = {
   };
 };
 
-// Allowlist: exactly ONE booking question crosses to PostHog — the attribution
-// question, whose live label is "How did you hear about us?" (verified against
-// the 2026-08-19 booking notification email). Every other answer (notes, phone
-// numbers, budget, free text) stays in Cal.com — analytics never needs it and
-// must not leak it. Matched after normalization against the field name AND the
-// visible label, because Cal.com auto-generates field names from labels and we
-// hold no Cal.com API key to pin the generated name.
+// Only the lead source and AI/search prompt questions go to PostHog.
 const ATTRIBUTION_QUESTION_NORMALIZED = 'howdidyouhearaboutus';
 // The field's internal name in Cal.com is plain "source" — confirmed against
 // the live booking API (bookingFieldsResponses.source) on 2026-08-19.
@@ -78,6 +73,46 @@ function extractLeadSource(payload: CalWebhookPayload['payload']): string | unde
     if (trimmed) return trimmed;
   }
   return undefined;
+}
+
+function extractAiPrompt(payload: CalWebhookPayload['payload']): string | undefined {
+  for (const [key, response] of Object.entries(payload?.responses ?? {})) {
+    const label = typeof response?.label === 'string' ? normalizeQuestion(response.label) : '';
+    const matches = label
+      ? label === 'ifyoufoundusviaaiorsearchwhatdidyouask' || label.includes('foundusviaaiorsearch')
+      : key === 'ai_prompt';
+    if (!matches) continue;
+    const answer = nonEmptyString(response?.value)?.trim();
+    if (!answer) continue;
+    // Drop answers that look like email addresses or phone numbers (including Unicode dashes)
+    // while preserving non-PII numeric ranges like "2025-2026 12-month SEO plan".
+    const normalized = answer.replace(/[\u2010-\u2015\u2212]/g, '-');
+    const looksLikePhone =
+      /(?:^|[^\d])(?:\+|00)\d(?:[\s().-]*\d){7,14}(?:$|[^\d])/.test(normalized) ||
+      /(?:^|[^\d])(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?:$|[^\d])/.test(normalized) ||
+      /(?:^|[^\d])\d{10,15}(?:$|[^\d])/.test(normalized);
+    if (!answer.includes('@') && !looksLikePhone) return answer.slice(0, MAX_ANSWER_LENGTH);
+  }
+}
+
+function hasTooManyDigits(value: string): boolean {
+  return value.replace(/\D/g, '').length >= 7;
+}
+
+function bookingAttribution(payload: CalWebhookPayload['payload']) {
+  const metadata = payload?.metadata;
+  const source = nonEmptyString(metadata?.first_touch_source)?.trim().slice(0, 64);
+  const channel = nonEmptyString(metadata?.first_touch_channel)?.trim();
+  const host = nonEmptyString(metadata?.first_touch_referrer)?.trim();
+  const path = nonEmptyString(metadata?.first_touch_path)?.trim();
+  const prompt = extractAiPrompt(payload);
+  return {
+    ...(prompt && { ai_prompt: prompt }),
+    ...(source && /^[a-z0-9._-]+$/.test(source) && !hasTooManyDigits(source) && { first_touch_source: source }),
+    ...(channel && /^(ai|search|social|referral|paid)$/.test(channel) && { first_touch_channel: channel }),
+    ...(host && /^[a-z0-9.-]{1,100}$/.test(host) && !hasTooManyDigits(host) && { first_touch_referrer: host }),
+    ...(path?.startsWith('/') && { first_touch_path: cleanLandingPath(path) }),
+  };
 }
 
 // Slack is an internal channel, so unlike PostHog it gets every answer the
@@ -303,7 +338,10 @@ export async function POST(request: Request) {
 
   const leadSource = extractLeadSource(body.payload);
 
+  const attribution = event === 'call_booked' ? bookingAttribution(body.payload) : {};
+
   const properties = {
+    ...attribution,
     booking_uid: body.payload?.uid,
     booking_id: body.payload?.bookingId,
     event_type_id: body.payload?.eventTypeId,
@@ -323,12 +361,17 @@ export async function POST(request: Request) {
 
   // lead_source also lives on the person so person-level breakdowns work —
   // same shape the 2026-08-19 backfill wrote for historical bookings.
+  // First-touch attribution uses $set_once so a later rebooking never overwrites
+  // the original acquisition channel on the person profile.
   posthog.identify({
     distinctId: email,
     properties: {
-      email,
-      name: attendee?.name,
-      ...(leadSource ? { lead_source: leadSource } : {}),
+      $set: {
+        email,
+        name: attendee?.name,
+        ...(leadSource ? { lead_source: leadSource } : {}),
+      },
+      ...(Object.keys(attribution).length ? { $set_once: attribution } : {}),
     },
   });
 

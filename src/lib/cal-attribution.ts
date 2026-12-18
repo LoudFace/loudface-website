@@ -1,3 +1,4 @@
+import { FIRST_TOUCH_COOKIE, classifyFirstTouch, parseFirstTouch } from './first-touch';
 import { ensurePostHog } from './posthog-client';
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
@@ -181,6 +182,23 @@ export function buildCalBookingConfig(options: CalBookingConfigOptions): Record<
   const fbp = readBrowserCookie('_fbp', cookieString);
   const fbc = resolveFbc({ search, cookieString, storedFbc, nowMs });
 
+  const cookie = readBrowserCookie(FIRST_TOUCH_COOKIE, cookieString);
+  const location = typeof window !== 'undefined' ? window.location : undefined;
+  const searchParams = new URLSearchParams(options.search ?? location?.search ?? '');
+  const touch = parseFirstTouch(cookie) ?? classifyFirstTouch(
+    typeof document !== 'undefined' ? document.referrer : null,
+    utm.utm_source ?? searchParams.get('utm_source'),
+    location?.pathname ?? defaults.utm_content,
+    {
+      utmMedium: utm.utm_medium ?? searchParams.get('utm_medium'),
+      clickId: searchParams.get('gclid')
+        ? 'gclid'
+        : searchParams.get('fbclid')
+          ? 'fbclid'
+          : null,
+    },
+  );
+
   const cleanUa = userAgent?.trim().slice(0, 300);
   const cleanSrc = sourceUrl?.trim().slice(0, 200);
   const cleanIp = clientIp?.trim();
@@ -206,6 +224,12 @@ export function buildCalBookingConfig(options: CalBookingConfigOptions): Record<
     'metadata[utm_campaign]': utmCampaign,
     'metadata[utm_content]': utmContent,
     ...(utm.utm_term ? { 'metadata[utm_term]': utm.utm_term } : {}),
+    ...(touch && {
+      'metadata[first_touch_source]': touch.source,
+      'metadata[first_touch_channel]': touch.channel,
+      'metadata[first_touch_path]': touch.landingPath,
+      ...(touch.referrerHost && { 'metadata[first_touch_referrer]': touch.referrerHost }),
+    }),
     ...(fbp ? { 'metadata[fbp]': fbp } : {}),
     ...(fbc ? { 'metadata[fbc]': fbc } : {}),
     ...(cleanUa ? { 'metadata[ua]': cleanUa } : {}),

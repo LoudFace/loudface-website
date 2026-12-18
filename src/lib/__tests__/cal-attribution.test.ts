@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCalBookingConfig,
+  buildIntroCallConfig,
   captureLandingAttribution,
   extractCalBookingAttendee,
   readSessionAttribution,
@@ -16,6 +17,42 @@ describe('buildCalBookingConfig', () => {
     utm_campaign: 'intro_call',
     utm_content: '/pricing',
   };
+
+  it('keeps first touch independent of later campaigns and Meta cookies', () => {
+    const config = buildCalBookingConfig({
+      defaults, search: '?utm_source=facebook',
+      cookieString: '_fbp=abc; lf_first_touch=gemini~ai~gemini.google.com~!services!seo-aeo',
+    });
+    assert.equal(config['metadata[first_touch_source]'], 'gemini');
+    assert.equal(config['metadata[first_touch_channel]'], 'ai');
+    assert.equal(config['metadata[first_touch_referrer]'], 'gemini.google.com');
+    assert.equal(config['metadata[first_touch_path]'], '/services/seo-aeo');
+    assert.equal(config['metadata[utm_source]'], 'facebook');
+    assert.equal(config['metadata[fbp]'], 'abc');
+  });
+
+  it('uses browser referrer and path without a cookie, then honors an explicit source', () => {
+    const location = { pathname: '/pricing', search: '', origin: 'https://www.loudface.co' };
+    const browser = { location, navigator: { userAgent: 'test' } };
+    const globals = Object.getOwnPropertyDescriptors(globalThis);
+    try {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: browser });
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+        cookie: '', referrer: 'https://www.google.com/search?q=private',
+      } });
+      const config = buildIntroCallConfig('/pricing');
+      assert.equal(config['metadata[first_touch_channel]'], 'search');
+      assert.equal(config['metadata[first_touch_referrer]'], 'www.google.com');
+      assert.equal(config['metadata[first_touch_path]'], '/pricing');
+      location.search = '?utm_source=perplexity.ai';
+      assert.equal(buildIntroCallConfig('/pricing')['metadata[first_touch_source]'], 'perplexity');
+    } finally {
+      for (const key of ['window', 'document'] as const) {
+        if (globals[key]) Object.defineProperty(globalThis, key, globals[key]);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  });
 
   it('preserves incoming Meta ad UTMs and attaches fbp, fbc, ua, src, ip, and extra fields', () => {
     const config = buildCalBookingConfig({
@@ -84,6 +121,16 @@ describe('buildCalBookingConfig', () => {
     assert.equal(config.utm_content, '/pricing');
     assert.equal(config['metadata[fbc]'], 'fb.1.1700000000000.fromCookie');
     assert.equal('metadata[ip]' in config, false);
+  });
+
+  it('does not let a stale _fbc cookie turn a cookie-free ChatGPT visit into paid', () => {
+    const config = buildCalBookingConfig({
+      defaults: { utm_source: 'website', utm_medium: 'embed', utm_campaign: 'intro_call', utm_content: '/pricing' },
+      search: '?utm_source=chatgpt',
+      cookieString: '_fbc=fb.1.1700000000000.old',
+    });
+    assert.equal(config['metadata[first_touch_source]'], 'chatgpt');
+    assert.equal(config['metadata[first_touch_channel]'], 'ai');
   });
 });
 
