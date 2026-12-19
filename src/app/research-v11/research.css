@@ -70,6 +70,7 @@
 .rs-byline b a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rs-byline span { display: block; font-size: 13.5px; color: var(--fg2, var(--n-muted)); }
 .rs :focus-visible { outline-color: #ffffff; }
+.rs :is(.on-saas, .on-meas, .rs-hero[data-hero="light"]) :focus-visible { outline-color: #1a1040; }
 
 /* =========================================================== HUB · stage (F) */
 .rs-stage { position: relative; margin-top: -64px; padding: 64px 0 80px; color: #ffffff;
@@ -511,3 +512,19 @@ body:has(.rs-hero[data-hero="light"]) header[data-hero-theme="dark"]:not([data-h
 .rs-faq-row:first-child { padding-top: 0; }
 .rs-faq-row dt { font-family: var(--font-heading); font-weight: 500; font-size: 22px; line-height: 1.2; letter-spacing: -0.02em; color: #ffffff; }
 .rs-faq-row dd { margin: 8px 0 0; font-size: 16px; line-height: 1.62; color: var(--n-body); }
+
+.rs-lede-t + .rs-lede-t { margin-top: 14px; font-size: 16px; color: var(--fg2); }
+.rs-numbers th[scope="row"] { white-space: normal; color: white; font-size: 16px; }
+.rs-numbers small { display: block; margin-top: 4px; color: var(--n-muted); font-weight: 400; }
+.rs-numbers td { font-size: 19px; font-weight: 500; color: var(--lit); }
+.rs-numbers :is(td, th) { overflow-wrap: anywhere; }
+.rs-share { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; color: var(--fg, #fff); font-size: 14px; line-height: 1.4; }
+.rs-share button { color: inherit; font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; min-height: 40px; }
+.rs-share button:hover { text-decoration-thickness: 2px; }
+.rs-share label { width: 100%; }
+.rs-share textarea { display: block; width: 100%; padding: 8px; color: var(--night); background: white; }
+.rs-bridge { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px; padding: 30px 0; margin-bottom: 72px; border-block: 1px solid var(--n-line); }
+.rs-bridge h2 { font-size: clamp(22px, 3vw, 32px); line-height: 1.15; letter-spacing: -.03em; color: white; }
+.rs-bridge p { max-width: 60ch; margin-top: 10px; color: var(--n-body); line-height: 1.5; }
+.rs .rs-bridge .rs-pill { color: var(--night); }
+.rs .rs-bridge p a { color: var(--n-body); text-decoration: underline; text-underline-offset: 4px; }

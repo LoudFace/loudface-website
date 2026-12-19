@@ -56,6 +56,8 @@ export interface DrawOptions {
   showAxis?: boolean;
   /** The LoudFace mark used in matrix cells. */
   logoHref?: string;
+  /** High-contrast marks and separators for exported white cards. */
+  lightCard?: boolean;
   /**
    * `thin`: the homepage research strip's card chart (design T2, approved 3 Nov 2026; board kit
    * design-lab/research-home-2026-11-03/kit/charts-v2-thin.js). A fixed short height, no y-axis ticks or gridlines
@@ -1634,6 +1636,10 @@ export function drawChart(spec: ChartSpec, opts: DrawOptions): DrawResult {
   const asked = opts.size ?? (thin ? "sm" : "md");
   const size: ChartSize = asked === "lg" && width < LG_MIN ? "md" : asked;
   let th = themeFor(opts.ground, opts.tone, opts.accent);
+  if (opts.lightCard) {
+    th = { ...th, bg: "#ffffff", rest: "#6a5fe0", band: "#f1f0ff", grid: "#d9d6f5",
+      cellA: "#e4e1ff", cellB: "#f1f0ff" };
+  }
   if (opts.rest) th = { ...th, rest: opts.rest, cellA: `${opts.rest}80` };
   const id = (
     opts.idPrefix ?? hashId(JSON.stringify(spec) + opts.tone + width + size)

@@ -186,7 +186,7 @@ const bySample = (a: PaperCard, b: PaperCard) => (sampleSize(b.sample)?.n ?? 0) 
 export function hubView(studies: ResearchStudy[]): HubView {
   const papers = studies.map(toCard).sort(newestFirst);
   if (!papers.length) throw new Error('[research] no papers to show');
-  const newest = papers.slice(0, 4);
+  const newest = [...papers].sort((a, b) => Number(b.featured) - Number(a.featured)).slice(0, 4);
   const keys = Object.keys(SERIES) as SeriesKey[];
   const series: SeriesSummary[] = [];
   for (const key of keys) {

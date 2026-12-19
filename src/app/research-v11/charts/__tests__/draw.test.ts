@@ -524,3 +524,29 @@ describe("parseChartSpec", () => {
     );
   });
 });
+
+describe("shareable research charts", () => {
+  it("keeps the source link and escapes titles in every chart format", async () => {
+    const { logoHref } = await import("../logo");
+    const { shareCard } = await import("../share");
+    const url = "https://www.loudface.co/research/example";
+    for (const [key, spec] of SPECS) {
+      const card = shareCard({
+        key, spec, placement: "lead", title: 'AI <answers> & "sources"',
+        source: "Source: Sample", note: "Only observed answers",
+      }, url, logoHref);
+      const { svg } = card;
+      assert.ok(card.embed.includes(`src="https://www.loudface.co/api/research-chart?slug=example&amp;key=${key}"`));
+      assert.ok(card.embed.includes(`width="840" height="${card.height}"`));
+      assert.ok(!card.embed.includes("data:"));
+      assert.ok(!svg.includes("/lf-logo.svg"));
+      assert.ok(svg.includes("LoudFace Research"));
+      assert.ok(svg.includes("Source: Sample"));
+      assert.ok(svg.includes("Only observed answers"));
+      assert.ok(svg.includes(url));
+      assert.ok(!svg.includes("<answers>"));
+      assert.ok(card.embed.includes('alt="AI &lt;answers&gt; &amp; &quot;sources&quot;"'));
+      assert.ok(card.embed.includes(`href="${url}"`));
+    }
+  });
+});

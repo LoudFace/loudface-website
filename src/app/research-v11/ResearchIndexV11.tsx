@@ -13,7 +13,7 @@ import { STAGE_CHART, dayMonth, isWide, longDate, onSeries, seriesChart, shortDa
  * /research, the hub (direction G, approved by Arnel on 3 Nov 2026). Paper boards: "LoudFace Website · v11" →
  * "Desktop · v11" → "Proposed · Research hub · G Night lab + colour · desktop", and "Phone · v11" → "… G · phone".
  * Reference build: design-lab/research-2026-11-03/G-hub.html. Sections, top to bottom:
- *   stage       F's indigo stage: the title, counts read from the papers, the four newest findings in crosshair cells
+ *   stage       F's indigo stage: the title, counts read from the papers, the four selected findings in crosshair cells
  *   series      E's colour plates: one tile per series with a paper, its number from the paper on the largest sample
  *   featured    the `featured` paper on its series colour, its lead figure and the next one
  *   latest      F's ink band: one very large number per paper not already shown above
@@ -64,6 +64,7 @@ export function ResearchIndexV11({ c, home, v, featuredFigures, people, active }
 /* =========================================================== stage */
 function Stage({ x, v }: { x: C; v: HubView }) {
   const strip = v.newest;
+  const dates = strip.flatMap(p => p.date ? [p.date] : []).sort();
   return (
     <section className="rs-stage" data-paper-name="G hub · stage">
       <div className="v11-wrap">
@@ -81,7 +82,7 @@ function Stage({ x, v }: { x: C; v: HubView }) {
         <div className="rs-band">
           <div className="rs-band-head">
             <p className="rs-eyebrow">{x.bandLabel}</p>
-            <span className="is-note">{shortDate(strip[strip.length - 1].date)} <span>{x.bandTo}</span> {shortDate(strip[0].date)}</span>
+            {dates.length > 0 && <span className="is-note">{shortDate(dates[0])}{dates.length > 1 && <> <span>{x.bandTo}</span> {shortDate(dates[dates.length - 1])}</>}</span>}
           </div>
           <div className="rs-cells">
             {strip.map((p, i) => (

@@ -1,3 +1,5 @@
+import { stegaClean } from '@sanity/client/stega';
+import { logoHref } from './charts/logo';
 import { Fragment } from 'react';
 import Link from 'next/link';
 import type { HomeV11Content, ResearchV11Content } from '@/lib/content-utils';
@@ -11,10 +13,11 @@ import { TocSpy } from '../blog-v11/TocSpy';
 import { BlogVisual } from '@/components/blog';
 import type { BlogVisual as BlogVisualType } from '@/lib/types';
 import { SERIES } from './contract';
+import { FigureActions, CopyStat, type ShareProps } from './Share';
 import { CopyCitation } from './CopyCitation';
 import { Big, Byline, Chart, Head, Kicker, SeriesCard, X, bigClass, keyClass } from './parts';
 import { RailFollow } from './RailFollow';
-import { LIT, NIGHT_CHART, apaCitation, wrapTables, fileKind, listOf, longDate, onSeries, seriesChart, shortDate, type BodyView, type NumberedFigure, type PaperCard, type Person } from './view';
+import { LIT, NIGHT_CHART, apaCitation, paperUrl, wrapTables, fileKind, listOf, longDate, onSeries, seriesChart, shortDate, type BodyView, type NumberedFigure, type PaperCard, type Person } from './view';
 
 /**
  * /research/<slug>, a paper (direction G, approved by Arnel on 3 Nov 2026). Paper boards: "LoudFace Website · v11" →
@@ -59,6 +62,12 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
   const files = s['data-files'] ?? [];
   const takeaways = s['key-takeaways'] ?? [];
   const keys = s['key-numbers'] ?? [];
+  const slug = stegaClean(p.slug);
+  const url = paperUrl(slug);
+  const hasTopTable = body.segments.slice(0, 2).some(html => /<table\b/i.test(html));
+  const share = { url, slug, logoHref, labels: {
+    png: t.downloadPng, embed: t.copyEmbed, error: t.exportError, done: t.copied, manual: t.manualCopy,
+  } };
   const faq = s.faq ?? [];
   const download = files[0];
   const kind = fileKind(download?.url);
@@ -89,7 +98,8 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
             <h1 className="rs-h1" data-speakable="">{p.name}</h1>
             <div className="rs-sub">
               <div className="rs-lede">
-                {p.paperTitle && <p className="rs-lede-t">{p.paperTitle}</p>}
+                {p.finding && p.finding !== p.name && <p className="rs-lede-t" data-speakable="">{p.finding}</p>}
+                {p.paperTitle && p.paperTitle !== p.finding && <p className="rs-lede-t">{p.paperTitle}</p>}
                 {(p.sample || p.engines.length > 0) && (
                   <dl className="rs-facts">
                     {p.sample && <div><dt>{t.sample}</dt><dd>{p.sample}</dd></div>}
@@ -122,6 +132,7 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
                     <figcaption className="rs-fig-label"><span className="is-n"><span>{t.figure}</span> {body.lead.n}</span><span className="is-t">{body.lead.title}</span></figcaption>
                     <Chart f={body.lead} {...seriesChart(p.series)} size="lg" />
                     <FigFoot f={body.lead} date={p.date} />
+                    <FigureActions figure={stegaClean(body.lead)} {...share} />
                   </figure>
                 )}
               </div>
@@ -134,7 +145,19 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
           <section className="rs-keys" data-paper-name="G paper · key numbers">
             <div className="v11-wrap">
               <Kicker s={p.series}>{t.keyNumbers}</Kicker>
-              <div className={`rs-kcells is-${keys.length}`}>
+              {!hasTopTable ? (
+                <div className="rs-table rs-numbers">
+                  <table aria-label={strip(t.keyNumbers)}>
+                    <thead><tr><th scope="col">{t.methodField}</th><th scope="col">{t.methodValue}</th></tr></thead>
+                    <tbody>{keys.map((k, i) => (
+                      <tr key={i}>
+                        <th scope="row">{k.label}{k.note && <small>{k.note}</small>}</th>
+                        <td>{k.value}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              ) : <div className={`rs-kcells is-${keys.length}`}>
                 {keys.map((k, i) => (
                   <div key={i} className="rs-kcell">
                     <X at="tr" />{i === keys.length - 1 && <X at="br" />}<X at="bl" />
@@ -143,7 +166,7 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
                     {k.note && <span>{k.note}</span>}
                   </div>
                 ))}
-              </div>
+              </div>}
             </div>
           </section>
         )}
@@ -175,7 +198,7 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
             {takeaways.length > 0 && (
               <div className="rs-col">
                 <p className="rs-label" id="takeaways">{t.takeaways}</p>
-                <ul className="rs-take">{takeaways.map((k, i) => <li key={i}>{k}</li>)}</ul>
+                <ul className="rs-take">{takeaways.map((k, i) => <li key={i}><span>{k}</span><CopyStat text={stegaClean(strip(k))} url={url} label={t.copyStat} done={t.copied} manual={t.manualCopy} /></li>)}</ul>
               </div>
             )}
 
@@ -184,7 +207,7 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
                 <Fragment key={i}>
                   {seg.trim() && <div className="rs-col rs-prose" dangerouslySetInnerHTML={{ __html: seg }} />}
                   {visualsAfter(i).map((vis, j) => <OldVisual key={vis._key ?? `${i}-${j}`} visual={vis} />)}
-                  {body.after[i].map((f) => <NightFigure key={f.key} f={f} series={p.series} t={t} date={p.date} />)}
+                  {body.after[i].map((f) => <NightFigure share={share} key={f.key} f={f} series={p.series} t={t} date={p.date} />)}
                 </Fragment>
               ))}
               {visuals.filter((vis) => vis.position?.anchor === 'end').map((vis, j) => <OldVisual key={vis._key ?? `end-${j}`} visual={vis} />)}
@@ -205,6 +228,7 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
               <div className="rs-fband-chart">
                 <Chart f={body.band} {...seriesChart(p.series)} size="lg" />
                 <FigFoot f={body.band} date={p.date} />
+                <FigureActions figure={stegaClean(body.band)} {...share} />
               </div>
             </figure>
           </section>
@@ -213,6 +237,10 @@ export function ResearchPaperV11({ c, home, v }: { c: ResearchV11Content; home: 
         {/* ===================================================== method */}
         <section className="rs-method" data-paper-name="G paper · method">
           <div className="v11-wrap">
+            <div className="rs-bridge">
+              <div><h2>{t.bridge}</h2><p><Link href="/case-studies/transalis-ai-visibility">{t.bridgeBody}</Link></p></div>
+              <Link href="/services/seo-aeo" className="rs-pill">{t.bridgeService}</Link>
+            </div>
             <Head id="method" s={p.series} eyebrow={t.method} title={t.methodHeading} soft={t.methodHeadingSoft} body={t.methodBody} />
             <div className="rs-sheet">
               <div className={`rs-sheet-bar ${onSeries(p.series)}`}>
@@ -347,13 +375,14 @@ function FigFoot({ f, date }: { f: NumberedFigure; date?: string }) {
 }
 
 /** A body figure: a night panel under a strip in the series colour (figure number and title), the source and note under it. */
-function NightFigure({ f, series, t, date }: { f: NumberedFigure; series: PaperCard['series']; t: C; date?: string }) {
+function NightFigure({ f, series, t, date, share }: { share: ShareProps; f: NumberedFigure; series: PaperCard['series']; t: C; date?: string }) {
   return (
     <figure className="rs-nfig">
       <figcaption className={`rs-nfig-h ${onSeries(series)}`}><span className="is-n"><span>{t.figure}</span> {f.n}</span><span className="is-t">{f.title}</span></figcaption>
       <div className="rs-nfig-b">
         <Chart f={f} {...NIGHT_CHART} size="lg" accent={LIT[series]} />
         <FigFoot f={f} date={date} />
+        <FigureActions figure={stegaClean(f)} {...share} />
         {f.note && <p className="rs-nfig-note">{f.note}</p>}
       </div>
     </figure>
