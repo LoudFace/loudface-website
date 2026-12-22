@@ -12,6 +12,32 @@
         "/dev-preview/home-v11-site-check",
         "/dev-preview/home-v11-site-check-report"
       ]
+    },
+    {
+      "files": "src/app/service-v3/data.tsx",
+      "pages": [
+        "/services/seo-aeo",
+        "/services/geo-agency",
+        "/services/organic-growth"
+      ]
+    },
+    {
+      "files": "src/data/content/pricing.json",
+      "pages": [
+        "/pricing"
+      ]
+    },
+    {
+      "files": "src/data/content/ai-instructions-v11.json",
+      "pages": [
+        "/ai-instructions"
+      ]
+    },
+    {
+      "files": "src/data/content/homepage*.json",
+      "pages": [
+        "/"
+      ]
     }
   ]
 }

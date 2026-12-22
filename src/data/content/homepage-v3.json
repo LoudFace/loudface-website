@@ -139,7 +139,7 @@
       { "value": "4–6 wks", "label": "Average time to launch" }
     ],
     "items": [
-      { "question": "What types of companies do you work with?", "answer": "B2B SaaS companies, primarily Series A and later. Our clients typically have a product in market, a marketing team (even if it’s one person), and a website that isn’t pulling its weight. We’ve worked across verticals — fintech, healthtech, devtools, HR tech, cybersecurity — but the common thread is always B2B SaaS." },
+      { "question": "What types of companies do you work with?", "answer": "Companies from startups to enterprise. Most are in B2B SaaS and fintech, and we’ve also worked with legal, education and health tech companies, and with brands like Montblanc and Radisson Hotels Group. What they share is a website that isn’t pulling its weight yet." },
       { "question": "How do you choose the delivery stack?", "answer": "We start with the growth program, not a platform. Webflow is one delivery option when it fits the current site, team, and scope. We use another stack when it serves discovery, conversion, or operations better." },
       { "question": "Can we start with one service?", "answer": "Yes. You can start with GEO, SEO, AEO, content, conversion, or a defined implementation project. We recommend the first scope after the audit. You can add work later when it supports the result." },
       { "question": "How long does a website project take?", "answer": "Most builds go from kickoff to launch in 4-6 weeks. That includes strategy, copywriting, design, and Webflow development. Larger projects with complex CMS structures or multiple product lines can take 8-10 weeks. We’ll give you a specific timeline in the scoping call before you commit to anything." },

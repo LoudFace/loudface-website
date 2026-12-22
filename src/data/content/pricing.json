@@ -49,8 +49,8 @@
         "tierName": "Scale Autopilot"
       }
     ],
-    "qualifierPrefix": "Built for B2B SaaS, fintech, and funded companies (Series A–C) that need a web partner, ",
-    "qualifierHighlight": "not a vendor."
+    "qualifierPrefix": "Built for companies that want SEO, AI search and their website run by one team, ",
+    "qualifierHighlight": "not three vendors."
   },
   "logos": {
     "lead": "Trusted by B2B SaaS teams shipping real products"
@@ -284,7 +284,7 @@
   },
   "coverCta": {
     "eyebrowLeft": "LoudFace — intro call",
-    "eyebrowRight": "B2B SaaS · fintech · Series A–C",
+    "eyebrowRight": "Startup to enterprise",
     "headline": "Stop managing. Start shipping.",
     "description": "Book a 30-minute intro call. We’ll recommend the right tier for your goals.",
     "ctaText": "Book an Intro Call",

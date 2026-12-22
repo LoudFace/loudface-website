@@ -672,7 +672,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         </>
       ),
       blurb:
-        'From $5k a month, one LoudFace team handles SEO, AEO and CRO for Series A–C B2B SaaS companies. We help buyers find you on Google, see you in AI answers and book a demo. For Transalis, an EDI software company, AI visibility grew 3.3× (8.5% to 28.2%) across 44 unchanged buyer prompts (27 July–23 August vs. 30 days to 16 December 2026).',
+        'From $5k a month, one LoudFace team handles your SEO, AEO and CRO. We help buyers find you on Google, see you in AI answers and book a demo. For Transalis, an EDI software company, AI visibility grew 3.3× (8.5% to 28.2%) across 44 unchanged buyer prompts (27 July–23 August vs. 30 days to 16 December 2026).',
       secondary: AUDIT,
       chip: { value: '8.5% → 28.2%', label: 'Transalis AI visibility, 44 unchanged prompts (Aug vs. Dec 2026)' },
       main: { ...shot('toku', 'Toku website grown by LoudFace for AI visibility'), rpillLabel: 'SEO & AEO', rpillClient: 'Toku' },
@@ -815,7 +815,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         </>
       ),
       blurb:
-        'For Series A–C B2B SaaS companies, one LoudFace team runs SEO, AEO and CRO from $5k a month. We write the pages buyers find through Google and AI search, then test what gets them to enquire. Genie Teacher grew weekly lead requests 5.8× in September 2026 vs. the prior seven weeks.',
+        'One LoudFace team runs your SEO, AEO and CRO from $5k a month. We write the pages buyers find through Google and AI search, then test what gets them to enquire. Genie Teacher grew weekly lead requests 5.8× in September 2026 vs. the prior seven weeks.',
       secondary: AUDIT,
       chip: { value: '216×', label: 'growth in daily Google impressions, Genie Teacher (Jul–Nov 2026)' },
       main: { ...shot('hoxhunt', 'Hoxhunt website, a LoudFace client engagement'), rpillLabel: 'Organic growth', rpillClient: 'Hoxhunt' },
@@ -922,7 +922,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         { q: 'How long until organic growth shows results?', aHtml: 'Stock Donator earned 5.5× as many non-branded page-one Google rankings in six weeks. For Genie Teacher, daily Google impressions grew 216× between the week we started work (29 June–5 July) and the seven days ending 19 November 2026. Weekly clicks grew 126×.' },
         { q: 'How much does an organic growth agency cost?', aHtml: 'LoudFace programs start <strong>from $5k per month</strong> as a continuous Autopilot retainer; fixed-scope engagements run inside a retainer with a three-month minimum. After the growth audit you get a fixed monthly proposal scoped to your 90-day roadmap. <a href="/pricing">See full pricing and tiers.</a>' },
         { q: 'Should we stop running paid ads?', aHtml: 'Usually no. Paid captures demand you cannot reach organically yet, and it is the fastest way to test messaging. The goal is sequencing: keep paid where it pays back while the organic program builds the channel that lowers blended acquisition cost over time.' },
-        { q: 'Who is the program for?', aHtml: 'B2B SaaS from Series A to Series C, roughly $1M ARR and up, that wants pipeline from search and AI answers without hiring a four-person in-house team. If you are earlier than that, the honest advice is founder-led content first.' },
+        { q: 'Who is the program for?', aHtml: 'Companies that want leads from Google and AI answers without hiring a four-person in-house team. Most of our clients are in B2B SaaS and fintech, and we have also worked with legal, education and health tech companies. Programs start from $5k a month.' },
         { q: 'How do you measure organic growth?', aHtml: 'Share of answer across ChatGPT, Perplexity, and Google AI Overviews, tracked daily per buyer prompt. Organic rankings and clicks in Search Console. First-touch attribution on demo requests. All of it reported weekly against the roadmap goals, with the receipts linked.' },
         { q: 'Why one team instead of separate agencies?', aHtml: 'Because the tracks feed each other. The page that earns a citation needs conversion paths to produce pipeline, and the content calendar needs to know what the SERP and the AI answers reward this month. When one team owns all four tracks, that loop runs weekly instead of quarterly.' },
       ],
@@ -956,7 +956,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
         </>
       ),
       blurb:
-        'From $5k a month, one LoudFace team handles GEO, AEO, SEO and CRO for Series A–C B2B SaaS companies. We engineer your content, entity signals, and third-party presence so ChatGPT, Perplexity, and Google AI Overviews name you when a buyer asks which vendor to pick — measured per engine as share of answer.',
+        'From $5k a month, one LoudFace team handles your GEO, AEO, SEO and CRO. We engineer your content, entity signals, and third-party presence so ChatGPT, Perplexity, and Google AI Overviews name you when a buyer asks which vendor to pick — measured per engine as share of answer.',
       secondary: AUDIT,
       chip: { value: '8.5% → 28.2%', label: 'Transalis AI visibility, 44 unchanged prompts (Aug vs. Dec 2026)' },
       main: { ...shot('toku', 'Toku, cited by AI engines after LoudFace’s GEO program'), rpillLabel: 'GEO program', rpillClient: 'Toku' },
