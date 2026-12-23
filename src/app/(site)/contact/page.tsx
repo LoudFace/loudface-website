@@ -73,7 +73,7 @@ export default async function ContactPage() {
     '@type': 'ContactPage',
     name: 'Contact LoudFace',
     description:
-      'Book a free 30-minute intro call with LoudFace, the WebOps and growth team for B2B SaaS.',
+      'Book a free 30-minute intro call with LoudFace, an SEO and AI search agency.',
     url: `${SITE}/contact`,
     mainEntity: {
       '@type': 'Organization',

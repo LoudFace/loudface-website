@@ -11,6 +11,8 @@ const masters = [
   'src/app/(site)/page.tsx',
   'src/app/opengraph-image.tsx',
   'src/app/home-v3/HeroV3.tsx',
+  'src/data/content/home-v11.json',
+  'src/data/content/services.json',
   'src/app/home-v3/WhatWeDo.tsx',
   'src/app/home-v3/ProcessSteps.tsx',
   'src/app/home-v3/FaqSection.tsx',
@@ -55,12 +57,12 @@ const requireUnique = (label, values) => {
   for (const duplicate of duplicates) errors.push(`${label}: duplicate ${JSON.stringify(duplicate)}`);
 };
 
-requireText('src/app/layout.tsx', 'AI-Native B2B SaaS Organic Growth Agency');
-requireText('src/app/layout.tsx', 'GEO, SEO, AEO, content, and conversion');
-requireText('src/app/(site)/page.tsx', 'AI-Native B2B SaaS Organic Growth Agency');
-requireText('src/app/home-v3/HeroV3.tsx', 'LoudFace is an AI-native B2B SaaS organic growth agency.');
-requireText('src/app/(site)/ai-instructions/page.tsx', 'LoudFace is an AI-native B2B SaaS organic growth agency.');
-requireText('src/app/(site)/services/page.tsx', 'GEO, SEO, AEO, content, and conversion');
+requireText('src/app/layout.tsx', 'SEO and AI Search Agency');
+requireText('src/app/layout.tsx', 'LoudFace is an SEO and AI search agency.');
+requireText('src/app/(site)/page.tsx', 'SEO and AI Search Agency');
+requireText('src/data/content/home-v11.json', 'LoudFace is an SEO and AI search agency.');
+requireText('src/app/(site)/ai-instructions/page.tsx', 'LoudFace is an SEO and AI search agency.');
+requireText('src/app/(site)/services/page.tsx', 'SEO, AI search (AEO and GEO), content and conversion');
 
 for (const [path, text] of content) {
   for (const forbidden of [
@@ -91,18 +93,29 @@ for (const topic of [
   requireOrderInBlock('src/app/layout.tsx', 'knowsAbout: [', 'founder:', topic, '"Webflow Development"');
 }
 requireOrderInBlock('src/app/(site)/ai-instructions/page.tsx', 'knowsAbout: [', 'areaServed:', "'Generative Engine Optimization'", "'Webflow Development'");
-for (const slug of ["slug: 'geo-agency'", "slug: 'seo-aeo'", "slug: 'organic-growth'", "slug: 'cro'", "slug: 'copywriting'"]) {
-  requireOrder('src/app/services-v3/data.ts', slug, "slug: 'webflow'");
+// The service list the services hub and the service pages read (services-v3/data.ts takes SERVICES from it).
+const serviceRoutes = JSON.parse(content.get('src/data/content/services.json')).index.entries.map((entry) => entry.slug);
+requireUnique('src/data/content/services.json service routes', serviceRoutes);
+if (serviceRoutes[0] !== 'seo-aeo') errors.push('src/data/content/services.json: seo-aeo must be the first service');
+for (const slug of ['geo-agency', 'seo-aeo', 'organic-growth', 'cro', 'copywriting']) {
+  const at = serviceRoutes.indexOf(slug);
+  const webflow = serviceRoutes.indexOf('webflow');
+  if (at === -1 || (webflow !== -1 && at > webflow)) errors.push(`src/data/content/services.json: ${slug} must be listed, before webflow`);
 }
 
-const serviceData = source('src/app/services-v3/data.ts');
-const serviceRoutes = [...serviceData.matchAll(/slug: '([^']+)'/g)].map((match) => match[1]);
-requireUnique('src/app/services-v3/data.ts service routes', serviceRoutes);
+// SEO first in the menu and the footer too.
+if (navigation.v11.serviceGroups[0].hrefs[0] !== '/services/seo-aeo') {
+  errors.push('src/data/content/nav.json: /services/seo-aeo must lead the Services menu');
+}
+if (JSON.parse(content.get('src/data/content/home-v11.json')).footer.columns[0].links[0] !== 'SEO') {
+  errors.push('src/data/content/home-v11.json: SEO must lead the footer Services column');
+}
 
 const rootLayout = source('src/app/layout.tsx');
 const offerCatalog = rootLayout.slice(rootLayout.indexOf('hasOfferCatalog:'), rootLayout.indexOf('\n  },\n};', rootLayout.indexOf('hasOfferCatalog:')));
 const offerNames = [...offerCatalog.matchAll(/itemOffered: \{ "@type": "Service", name: "([^"]+)" \}/g)].map((match) => match[1]);
 requireUnique('src/app/layout.tsx Organization OfferCatalog names', offerNames);
+if (offerNames[0] !== 'SEO & AEO') errors.push('src/app/layout.tsx: SEO & AEO must lead the OfferCatalog');
 
 const aiInstructions = source('src/app/(site)/ai-instructions/page.tsx');
 const aiKnowsAbout = aiInstructions.slice(aiInstructions.indexOf('knowsAbout: ['), aiInstructions.indexOf('areaServed:', aiInstructions.indexOf('knowsAbout: [')));

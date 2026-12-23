@@ -668,7 +668,7 @@ export const SERVICE_CONFIGS: Record<string, ServiceConfig> = {
       eyebrow: 'SEO + AEO + GEO for B2B SaaS',
       h1: (
         <>
-          AEO &amp; SEO agency for B2B SaaS. <span className="soft">Get cited, not just ranked.</span>
+          SEO &amp; AEO agency for B2B SaaS. <span className="soft">Get cited, not just ranked.</span>
         </>
       ),
       blurb:

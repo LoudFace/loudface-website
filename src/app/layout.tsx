@@ -61,11 +61,11 @@ const geistMono = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "AI-Native B2B SaaS Organic Growth Agency | LoudFace",
+    default: "SEO and AI Search Agency | LoudFace",
     template: "%s | LoudFace",
   },
   description:
-    "LoudFace gets B2B SaaS companies discovered across Google and AI search, then turns visibility into customers with GEO, SEO, AEO, content, and conversion.",
+    "LoudFace is an SEO and AI search agency. One team runs your SEO, AI search, content and website, measured in leads. Published pricing from $5k a month.",
   metadataBase: new URL("https://www.loudface.co"),
   robots: {
     index: true,
@@ -80,24 +80,24 @@ export const metadata: Metadata = {
     locale: "en_US",
     url: "https://www.loudface.co",
     siteName: "LoudFace",
-    title: "AI-Native B2B SaaS Organic Growth Agency | LoudFace",
+    title: "SEO and AI Search Agency | LoudFace",
     description:
-      "LoudFace gets B2B SaaS companies discovered across Google and AI search, then turns visibility into customers with GEO, SEO, AEO, content, and conversion.",
+      "LoudFace is an SEO and AI search agency. One team runs your SEO, AI search, content and website, measured in leads. Published pricing from $5k a month.",
     images: [
       {
         url: "https://www.loudface.co/opengraph-image",
         width: 1200,
         height: 630,
-        alt: "LoudFace - AI-Native B2B SaaS Organic Growth",
+        alt: "LoudFace - SEO and AI Search Agency",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
     site: "@loudface",
-    title: "AI-Native B2B SaaS Organic Growth Agency | LoudFace",
+    title: "SEO and AI Search Agency | LoudFace",
     description:
-      "LoudFace gets B2B SaaS companies discovered across Google and AI search, then turns visibility into customers with GEO, SEO, AEO, content, and conversion.",
+      "LoudFace is an SEO and AI search agency. One team runs your SEO, AI search, content and website, measured in leads. Published pricing from $5k a month.",
     images: ["https://www.loudface.co/opengraph-image"],
   },
   icons: {
@@ -142,9 +142,9 @@ const organizationSchema = {
   url: "https://www.loudface.co",
   logo: "https://www.loudface.co/images/loudface.svg",
   description:
-    "LoudFace is an AI-native B2B SaaS organic growth agency in Dubai. It gets B2B SaaS companies discovered across Google and AI search, then turns visibility into customers.",
+    "LoudFace is an SEO and AI search agency. One team runs SEO, AI search (AEO and GEO), content and the website as one program, measured in leads and pipeline. Most clients are in B2B SaaS and fintech.",
   disambiguatingDescription:
-    "LoudFace is a Dubai-based AI-native B2B SaaS organic growth agency, not to be confused with other entities sharing a similar name.",
+    "LoudFace is a Dubai-based SEO and AI search agency, not to be confused with other entities sharing a similar name.",
   foundingDate: "2019",
   address: {
     "@type": "PostalAddress",
@@ -181,8 +181,8 @@ const organizationSchema = {
     "https://www.designrush.com/agency/profile/loudface",
   ],
   knowsAbout: [
-    "Generative Engine Optimization",
     "SEO",
+    "Generative Engine Optimization",
     "Answer Engine Optimization",
     "Content Strategy",
     "Conversion Rate Optimization",
@@ -200,9 +200,9 @@ const organizationSchema = {
     "@type": "OfferCatalog",
     name: "LoudFace Services",
     itemListElement: [
+      { "@type": "Offer", itemOffered: { "@type": "Service", name: "SEO & AEO" } },
       { "@type": "Offer", itemOffered: { "@type": "Service", name: "Generative Engine Optimization" } },
       { "@type": "Offer", itemOffered: { "@type": "Service", name: "Google AI Overviews Optimization" } },
-      { "@type": "Offer", itemOffered: { "@type": "Service", name: "SEO & AEO" } },
       { "@type": "Offer", itemOffered: { "@type": "Service", name: "Organic Growth Program" } },
       { "@type": "Offer", itemOffered: { "@type": "Service", name: "Growth Autopilot" } },
       { "@type": "Offer", itemOffered: { "@type": "Service", name: "Conversion Rate Optimization" } },

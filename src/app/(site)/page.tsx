@@ -31,28 +31,28 @@ import { Reveal } from '../home-v11/Reveal';
 import { serializeJsonLd } from '@/lib/schema-utils';
 
 export const metadata: Metadata = {
-  title: 'AI-Native B2B SaaS Organic Growth Agency',
+  title: 'SEO and AI Search Agency',
   description:
-    'LoudFace gets B2B SaaS companies discovered across Google and AI search, then turns visibility into customers with GEO, SEO, AEO, content, and conversion.',
+    'LoudFace is an SEO and AI search agency. One team runs your SEO, AI search, content and website, measured in leads. Published pricing from $5k a month.',
   alternates: {
     canonical: '/',
   },
   openGraph: {
-    title: 'AI-Native B2B SaaS Organic Growth Agency | LoudFace',
+    title: 'SEO and AI Search Agency | LoudFace',
     description:
-      'LoudFace gets B2B SaaS companies discovered across Google and AI search, then turns visibility into customers with GEO, SEO, AEO, content, and conversion.',
+      'LoudFace is an SEO and AI search agency. One team runs your SEO, AI search, content and website, measured in leads. Published pricing from $5k a month.',
     type: 'website',
     url: '/',
     siteName: 'LoudFace',
     locale: 'en_US',
-    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'LoudFace - AI-Native B2B SaaS Organic Growth' }],
+    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'LoudFace - SEO and AI Search Agency' }],
   },
   twitter: {
     card: 'summary_large_image',
     site: '@loudface',
-    title: 'AI-Native B2B SaaS Organic Growth Agency | LoudFace',
+    title: 'SEO and AI Search Agency | LoudFace',
     description:
-      'LoudFace gets B2B SaaS companies discovered across Google and AI search, then turns visibility into customers with GEO, SEO, AEO, content, and conversion.',
+      'LoudFace is an SEO and AI search agency. One team runs your SEO, AI search, content and website, measured in leads. Published pricing from $5k a month.',
     images: ['/opengraph-image'],
   },
 };
@@ -60,7 +60,7 @@ export const metadata: Metadata = {
 const speakableSchema = {
   '@context': 'https://schema.org',
   '@type': 'WebPage',
-  name: 'LoudFace - AI-Native B2B SaaS Organic Growth Agency',
+  name: 'LoudFace - SEO and AI Search Agency',
   speakable: {
     '@type': 'SpeakableSpecification',
     cssSelector: ['h1', '[data-speakable]'],

@@ -117,6 +117,11 @@
     "amtValue": "$5k/mo",
     "entries": [
       {
+        "slug": "seo-aeo",
+        "blurb": "Visibility across search and AI engines",
+        "serviceName": "SEO & AEO"
+      },
+      {
         "slug": "geo-agency",
         "blurb": "Get cited by ChatGPT, Perplexity & AI Overviews",
         "serviceName": "Generative Engine Optimization"
@@ -125,11 +130,6 @@
         "slug": "ai-overviews",
         "blurb": "Google's own AI answers, reported per prompt every week",
         "serviceName": "Google AI Overviews Optimization"
-      },
-      {
-        "slug": "seo-aeo",
-        "blurb": "Visibility across search and AI engines",
-        "serviceName": "SEO & AEO"
       },
       {
         "slug": "organic-growth",
@@ -199,7 +199,7 @@
     "items": [
       {
         "question": "Can I hire you for just one service?",
-        "answer": "Yes. An engagement can start with GEO, SEO, AEO, content, conversion, or stack-specific delivery. We add work when it supports the result. The same team keeps the context as the scope grows."
+        "answer": "Yes. An engagement can start with SEO, AI search (AEO and GEO), content, conversion, or stack-specific delivery. We add work when it supports the result. The same team keeps the context as the scope grows."
       },
       {
         "question": "What’s the real difference between SEO/AEO and GEO?",

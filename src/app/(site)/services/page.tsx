@@ -26,16 +26,16 @@ const SITE = 'https://www.loudface.co';
 
 export const metadata: Metadata = {
   // The (site) layout's title template ("%s | LoudFace") appends the brand.
-  title: 'GEO, SEO, AEO & Conversion Services for B2B SaaS',
+  title: 'SEO, AI Search & Conversion Services for B2B SaaS',
   description:
-    'GEO, SEO, AEO, content, and conversion services for B2B SaaS. LoudFace adds design and delivery work across your stack when it supports growth.',
+    'SEO, AI search (AEO and GEO), content and conversion services for B2B SaaS. LoudFace adds design and delivery work across your stack when it supports growth.',
   alternates: {
     canonical: '/services',
   },
   openGraph: {
-    title: 'GEO, SEO, AEO & Conversion Services for B2B SaaS | LoudFace',
+    title: 'SEO, AI Search & Conversion Services for B2B SaaS | LoudFace',
     description:
-      'GEO, SEO, AEO, content, and conversion services for B2B SaaS. LoudFace adds design and delivery work across your stack when it supports growth.',
+      'SEO, AI search (AEO and GEO), content and conversion services for B2B SaaS. LoudFace adds design and delivery work across your stack when it supports growth.',
     type: 'website',
     url: '/services',
     siteName: 'LoudFace',
@@ -45,9 +45,9 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     site: '@loudface',
-    title: 'GEO, SEO, AEO & Conversion Services for B2B SaaS | LoudFace',
+    title: 'SEO, AI Search & Conversion Services for B2B SaaS | LoudFace',
     description:
-      'GEO, SEO, AEO, content, and conversion services for B2B SaaS. LoudFace adds design and delivery work across your stack when it supports growth.',
+      'SEO, AI search (AEO and GEO), content and conversion services for B2B SaaS. LoudFace adds design and delivery work across your stack when it supports growth.',
     images: ['/opengraph-image'],
   },
 };
@@ -69,7 +69,7 @@ export default async function ServicesPage() {
     '@type': 'ItemList',
     name: 'LoudFace services for B2B SaaS',
     description:
-      'Services for B2B SaaS organic growth: GEO, SEO, AEO, content, and conversion. Design and delivery, including Webflow, support the program across stacks.',
+      'Services for B2B SaaS organic growth: SEO, AI search (AEO and GEO), content and conversion. Design and delivery, including Webflow, support the program across stacks.',
     itemListElement: SERVICES.map((s, i) => ({
       '@type': 'ListItem',
       position: i + 1,
@@ -91,7 +91,7 @@ export default async function ServicesPage() {
   const speakableSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    name: 'GEO, SEO, AEO & Conversion Services for B2B SaaS',
+    name: 'SEO, AI Search & Conversion Services for B2B SaaS',
     speakable: {
       '@type': 'SpeakableSpecification',
       cssSelector: ['h1', '[data-speakable]'],

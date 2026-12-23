@@ -19,7 +19,7 @@ export const SKILL_NAME = 'loudface-site';
 export const SKILL_PATH = `/.well-known/agent-skills/${SKILL_NAME}/SKILL.md`;
 
 const SUMMARY =
-  'Read-only access to loudface.co, the site of LoudFace, a B2B SaaS organic growth agency (SEO, GEO/AEO, content, Webflow and Next.js builds): search its services, case studies, articles and industry pages, and read any public page as Markdown.';
+  'Read-only access to loudface.co, the site of LoudFace, an SEO and AI search agency (SEO, AEO and GEO, content, Webflow and Next.js builds): search its services, case studies, articles and industry pages, and read any public page as Markdown.';
 
 /* ── The two jobs ─────────────────────────────────────────────── */
 
@@ -369,7 +369,7 @@ export function aiCatalog() {
 
 export const SKILL_MD = `---
 name: ${SKILL_NAME}
-description: Read loudface.co, the site of LoudFace (B2B SaaS organic growth agency), as an agent. Use to look up LoudFace services, case studies, pricing, articles or industry pages.
+description: Read loudface.co, the site of LoudFace (an SEO and AI search agency), as an agent. Use to look up LoudFace services, case studies, pricing, articles or industry pages.
 ---
 
 # Reading loudface.co

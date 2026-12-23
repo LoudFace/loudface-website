@@ -20,7 +20,7 @@
   "dropdowns": {
     "services": {
       "label": "Services",
-      "description": "GEO, SEO, AEO, content, conversion, and delivery work for B2B SaaS growth.",
+      "description": "SEO, AI search (AEO and GEO), content and conversion, plus delivery work, for B2B SaaS growth.",
       "items": [
         {
           "icon": "/images/growth-autopilot-icon.svg",
@@ -47,7 +47,7 @@
           "icon": "/images/stair-group.svg",
           "iconAlt": "Organic Growth icon",
           "title": "Organic Growth Program",
-          "description": "GEO, SEO, AEO, content, and conversion tied to customers.",
+          "description": "SEO, AI search (AEO and GEO), content and conversion tied to customers.",
           "href": "/services/organic-growth"
         },
         {
@@ -131,9 +131,9 @@
       {
         "label": "AI answers and search",
         "hrefs": [
+          "/services/seo-aeo",
           "/services/geo-agency",
-          "/services/ai-overviews",
-          "/services/seo-aeo"
+          "/services/ai-overviews"
         ]
       },
       {

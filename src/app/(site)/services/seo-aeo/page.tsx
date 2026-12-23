@@ -20,26 +20,26 @@ import { serializeJsonLd } from '@/lib/schema-utils';
 
 export const metadata: Metadata = {
   // Root layout applies `template: "%s | LoudFace"`, so do NOT add the suffix here.
-  title: 'AEO Agency for B2B SaaS | SEO, AEO & GEO',
+  title: 'SEO and AEO Agency for B2B SaaS',
   description:
-    'LoudFace is an AEO agency for B2B SaaS. We run SEO, AEO and GEO as one program so you rank on Google and get cited by ChatGPT, Perplexity and AI Overviews.',
+    'LoudFace is an SEO and AEO agency. We run SEO, AEO and GEO as one program so you rank on Google and get cited by ChatGPT, Perplexity and AI Overviews.',
   alternates: { canonical: '/services/seo-aeo' },
   openGraph: {
-    title: 'AEO Agency for B2B SaaS | SEO, AEO & GEO | LoudFace',
+    title: 'SEO and AEO Agency for B2B SaaS | LoudFace',
     description:
-      'LoudFace is an AEO agency for B2B SaaS. We run SEO, AEO and GEO as one program so you rank on Google and get cited by ChatGPT, Perplexity and AI Overviews.',
+      'LoudFace is an SEO and AEO agency. We run SEO, AEO and GEO as one program so you rank on Google and get cited by ChatGPT, Perplexity and AI Overviews.',
     type: 'website',
     url: '/services/seo-aeo',
     siteName: 'LoudFace',
     locale: 'en_US',
-    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'LoudFace AEO Agency for B2B SaaS' }],
+    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'LoudFace SEO and AEO Agency for B2B SaaS' }],
   },
   twitter: {
     card: 'summary_large_image',
     site: '@loudface',
-    title: 'AEO Agency for B2B SaaS | SEO, AEO & GEO | LoudFace',
+    title: 'SEO and AEO Agency for B2B SaaS | LoudFace',
     description:
-      'LoudFace is an AEO agency for B2B SaaS. We run SEO, AEO and GEO as one program so you rank on Google and get cited by ChatGPT, Perplexity and AI Overviews.',
+      'LoudFace is an SEO and AEO agency. We run SEO, AEO and GEO as one program so you rank on Google and get cited by ChatGPT, Perplexity and AI Overviews.',
     images: ['/opengraph-image'],
   },
 };
@@ -51,9 +51,9 @@ export default async function SeoAeoServicePage() {
   const jsonLd = buildServiceJsonLd({
     slug: 'seo-aeo',
     serviceType: 'SEO, AEO & GEO',
-    name: 'AEO Agency for B2B SaaS',
+    name: 'SEO and AEO Agency for B2B SaaS',
     description: metadata.description as string,
-    breadcrumbName: 'AEO Agency for B2B SaaS',
+    breadcrumbName: 'SEO and AEO Agency for B2B SaaS',
     faq: config.faq.items,
   });
 

@@ -19,12 +19,12 @@ const SITE_URL = 'https://www.loudface.co';
  *
  * Stated once because it was previously written out twice, and both copies still described the
  * pre-May-2026 positioning: "web design agency … Webflow Enterprise Partners". LoudFace
- * repositioned to a stack-agnostic B2B SaaS organic growth agency on 2026-05-20 and
- * down-positioned Webflow to a delivery capability. This is the single file whose entire job is
+ * moved off that on 2026-05-20, down-positioning Webflow to a delivery capability, and on
+ * 2026-12-23 settled on one label: an SEO and AI search agency, SEO first. This is the single file whose entire job is
  * telling a model what LoudFace is, so a stale sentence here is not cosmetic — it is the answer.
  */
 const AGENCY_SUMMARY =
-  'LoudFace is a B2B SaaS organic growth agency. We make brands discoverable across both Google and AI search — SEO, answer engine optimization (AEO), and content run as one compounding system, measured as share of answer across ChatGPT, Claude, Perplexity and Google AI Overviews. Stack-agnostic: we build on Next.js, Sanity and Webflow. Based in Dubai, 200+ projects delivered.';
+  'LoudFace is an SEO and AI search agency. One team runs SEO, AI search (AEO and GEO), content and the website as one program, measured in leads and pipeline. Most clients are in B2B SaaS and fintech. Stack-agnostic: we build on Next.js, Sanity and Webflow. Based in Dubai, 200+ projects delivered.';
 
 /**
  * Paths that 301/308 elsewhere, from next.config.ts — the same single source of truth
@@ -282,7 +282,7 @@ export async function fetchLlmsData(includeContent = false): Promise<LlmsData> {
     services: [
       { title: 'SEO & AEO', url: `${SITE_URL}/services/seo-aeo`, description: 'Search engine optimization and answer engine optimization. Dual-track growth for Google and AI search. The flagship service.' },
       { title: 'Organic Growth', url: `${SITE_URL}/services/organic-growth`, description: 'SEO, AEO, content and CRO run as one compounding system for B2B SaaS.' },
-      { title: 'Generative Engine Optimization (GEO)', url: `${SITE_URL}/services/geo-agency`, description: 'AI-native generative engine optimization agency for B2B SaaS. Get cited in ChatGPT, Perplexity, and Google AI Overviews, measured as share of answer.' },
+      { title: 'Generative Engine Optimization (GEO)', url: `${SITE_URL}/services/geo-agency`, description: 'Generative engine optimization (GEO) from LoudFace, an SEO and AI search agency. Get cited in ChatGPT, Perplexity, and Google AI Overviews, measured as share of answer.' },
       { title: 'Google AI Overviews Optimization', url: `${SITE_URL}/services/ai-overviews`, description: 'Google AI Overviews optimization for B2B SaaS. Retrieval and extraction work on Google\u2019s own surface, reported per prompt every week.' },
       { title: 'Copywriting', url: `${SITE_URL}/services/copywriting`, description: 'B2B SaaS website copy that converts. Messaging frameworks, page copy, and content strategy.' },
       { title: 'Conversion Rate Optimization', url: `${SITE_URL}/services/cro`, description: 'Data-driven CRO using A/B testing, heatmaps, and funnel analysis to increase conversion rates.' },

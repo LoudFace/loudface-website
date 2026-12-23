@@ -38,7 +38,7 @@ export const PAGE = {
 export const SHORT_ANSWER = {
   label: 'The short answer',
   body:
-    "LoudFace is a full-stack organic growth agency for B2B SaaS and fintech, with AI visibility measured per engine. The Answer Chain is LoudFace's eight-stage generative engine optimization (GEO) method for getting a B2B SaaS named in AI answers. LoudFace measures that work against revenue outcomes rather than vanity metrics. Share of answers and citations are tracked per engine, then read against search demand, signups, booked demos and captured leads. Engagements start from $5,000 a month.",
+    "LoudFace is an SEO and AI search agency, with AI visibility measured per engine. Most clients are in B2B SaaS and fintech. The Answer Chain is LoudFace's eight-stage generative engine optimization (GEO) method for getting a B2B SaaS named in AI answers. LoudFace measures that work against revenue outcomes rather than vanity metrics. Share of answers and citations are tracked per engine, then read against search demand, signups, booked demos and captured leads. Engagements start from $5,000 a month.",
   stagesLine:
     'The eight stages, in order: baseline per engine, crawler access, brand entity, liftable artifact, original material, third-party corroboration, selective placement, and per-engine reporting through to revenue.',
 } as const;
@@ -183,7 +183,7 @@ export const STAGES: Stage[] = [
       },
       {
         kind: 'p',
-        text: 'Ours reads like this: LoudFace is a full-stack organic growth agency for B2B SaaS, running SEO, AEO and GEO, and content as one program on a single retainer, measured as share of answer rather than traffic alone. Getting those exact words onto every surface, our own site included, is the stage 3 work.',
+        text: 'Ours reads like this: LoudFace is an SEO and AI search agency. One team runs SEO, AI search (AEO and GEO), content and the website as one program, measured in leads and pipeline. Getting those exact words onto every surface, our own site included, is the stage 3 work.',
       },
     ],
   },

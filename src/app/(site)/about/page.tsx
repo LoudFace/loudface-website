@@ -27,16 +27,16 @@ const stripHtml = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g
 export const metadata: Metadata = {
   // No pipe + brand suffix here: the (site) layout's title template ("%s | LoudFace")
   // already appends " | LoudFace" — adding it again would double up the brand name.
-  title: 'About LoudFace — AI-Native B2B SaaS Organic Growth',
+  title: 'About LoudFace — SEO and AI Search Agency',
   description:
-    'Meet the AI-native B2B SaaS organic growth agency that gets companies discovered across Google and AI search, then turns visibility into customers.',
+    'Meet LoudFace, an SEO and AI search agency. One team runs SEO, AI search (AEO and GEO), content and the website as one program, measured in leads and pipeline.',
   alternates: {
     canonical: '/about',
   },
   openGraph: {
-    title: 'About LoudFace | AI-Native B2B SaaS Organic Growth',
+    title: 'About LoudFace | SEO and AI Search Agency',
     description:
-      'Meet the AI-native B2B SaaS organic growth agency that runs GEO, SEO, AEO, content, and conversion across client stacks.',
+      'Meet LoudFace, an SEO and AI search agency. One team runs SEO, AI search (AEO and GEO), content and the website as one program, measured in leads and pipeline.',
     type: 'website',
     url: '/about',
     siteName: 'LoudFace',
@@ -46,9 +46,9 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     site: '@loudface',
-    title: 'About LoudFace | AI-Native B2B SaaS Organic Growth',
+    title: 'About LoudFace | SEO and AI Search Agency',
     description:
-      'Meet the AI-native B2B SaaS organic growth agency that runs GEO, SEO, AEO, content, and conversion across client stacks.',
+      'Meet LoudFace, an SEO and AI search agency. One team runs SEO, AI search (AEO and GEO), content and the website as one program, measured in leads and pipeline.',
     images: ['/opengraph-image'],
   },
 };
@@ -81,14 +81,14 @@ export default async function AboutPage() {
     '@type': 'AboutPage',
     name: 'About LoudFace',
     description:
-      'Meet LoudFace, an AI-native B2B SaaS organic growth agency that gets companies discovered across Google and AI search, then turns visibility into customers.',
+      'Meet LoudFace, an SEO and AI search agency. One team runs SEO, AI search (AEO and GEO), content and the website as one program, measured in leads and pipeline. Most clients are in B2B SaaS and fintech.',
     url: 'https://www.loudface.co/about',
     mainEntity: {
       '@type': 'Organization',
       name: 'LoudFace',
       url: 'https://www.loudface.co',
       description:
-        'AI-native B2B SaaS organic growth agency. GEO, SEO, AEO, content, and conversion lead the work. Webflow and other stacks support the program.',
+        'LoudFace is an SEO and AI search agency. One team runs SEO, AI search (AEO and GEO), content and the website as one program, measured in leads and pipeline. Most clients are in B2B SaaS and fintech.',
       foundingDate: '2019',
       address: {
         '@type': 'PostalAddress',

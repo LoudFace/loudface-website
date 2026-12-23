@@ -1,7 +1,7 @@
 {
   "hero": {
     "headline": "When buyers ask AI, <br>be the answer.",
-    "body": "We design, build and write the pages ChatGPT, Perplexity and Gemini cite, and grow the ones Google ranks. Measured in leads, not traffic.",
+    "body": "LoudFace is an SEO and AI search agency. We build and write the pages Google ranks and ChatGPT, Perplexity and Gemini cite. Measured in leads, not traffic.",
     "ctaPrimary": "Book a strategy call",
     "ctaSecondary": "See the work",
     "bandLabel": "Results, measured from the day we started",
@@ -559,7 +559,7 @@
   },
   "footer": {
     "brand": "LoudFace",
-    "blurb": "Websites, search and AI answers for B2B SaaS and fintech teams. One team, one report, one set of numbers.",
+    "blurb": "SEO, AI search and websites, run by one team.",
     "partner": "Webflow Enterprise Partner",
     "offices": [
       {
@@ -575,8 +575,8 @@
       {
         "heading": "Services",
         "links": [
-          "AI answers (AEO and GEO)",
           "SEO",
+          "AI answers (AEO and GEO)",
           "Design",
           "Conversion"
         ]
