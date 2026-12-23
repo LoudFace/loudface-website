@@ -336,7 +336,7 @@ const banned = /[—]|\$100M|autopilot|runs itself/;
 for (const p of patches) for (const k of ['name', 'projectTitle', 'paragraphSummary', 'result2Title']) if (banned.test(p.set[k] ?? '')) throw new Error(`${p.label} ${k}: banned wording`);
 if (args.includes('--dump')) for (const p of patches) console.log(`\n#### ${p.label}\n${p.set.mainBody}`);
 if (!WRITE) {
-  console.log('dry run: every figure matches the data; pass --write to publish');
+  console.log('dry run: every figure held in the data files matches (per-assistant and 30-day Peec figures are read by hand); pass --write to publish');
   process.exit(0);
 }
 const tx = client.transaction();
