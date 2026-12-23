@@ -628,30 +628,30 @@ export const PROOF: { heading: string; cards: ProofCard[] } = {
       ],
     },
     {
-      id: 'trademomentum',
+      id: 'transalis',
       label: 'A client',
-      headline: 'TradeMomentum, on its wedge topic.',
-      figure: '34.4%',
-      figureLabel: 'AI visibility on \u201Ctrading communities\u201D, up from 8.8%',
+      headline: 'Transalis, on the same 44 buyer prompts.',
+      figure: '33.0%',
+      figureLabel: 'AI visibility on 44 unchanged buyer prompts, up from 8.5%',
       body: (
         <>
-          <Link href="/case-studies/trademomentum-niche-aeo-organic-growth">TradeMomentum</Link> went
-          from 8.8% to 34.4% AI visibility on its core wedge topic, trading communities, between
-          6 July and 24 August 2026, tracked in Peec AI. On the classic-search side, Google clicks
-          grew from 46 a week in September 2025 to 332 a week in August 2026.
+          <Link href="/case-studies/transalis-ai-visibility">Transalis</Link> went from 8.5% AI
+          visibility (27 July to 23 August 2026) to 33.0% (16 to 22 December 2026), on the same 44
+          buyer prompts tracked in Peec AI. That moved it from sixth to third of ten tracked EDI
+          providers.
         </>
       ),
-      href: '/case-studies/trademomentum-niche-aeo-organic-growth',
+      href: '/case-studies/transalis-ai-visibility',
       linkText: 'Read the case study',
       receipts: [
-        { term: 'Client', detail: 'TradeMomentum' },
-        { term: 'Prompt', detail: 'The wedge topic \u201Ctrading communities\u201D, inside a buyer prompt set that also holds \u201Cbest 60-day trading bootcamp\u201D and \u201Ctop momentum trading communities\u201D' },
-        { term: 'Before to after', detail: '8.8% to 34.4% AI visibility; Google clicks 46 a week in September 2025 to 332 a week in August 2026' },
-        { term: 'Engines', detail: 'Peec AI panel: ChatGPT, Perplexity and Google AI Overviews, plus Google Search Console' },
-        { term: 'Window', detail: '6 July to 24 August 2026 for AI visibility; September 2025 to August 2026 for Google clicks' },
+        { term: 'Client', detail: 'Transalis' },
+        { term: 'Prompts', detail: '44 non-branded buyer prompts, unchanged since July 2026' },
+        { term: 'Before to after', detail: '8.5% to 33.0% AI visibility; sixth to third of ten tracked providers' },
+        { term: 'Engines', detail: 'ChatGPT, Perplexity and Google AI Overviews, tracked in Peec AI' },
+        { term: 'Window', detail: '27 July to 23 August 2026, against 16 to 22 December 2026' },
         {
           term: 'Source',
-          detail: <Link href="/case-studies/trademomentum-niche-aeo-organic-growth">TradeMomentum niche AEO case study</Link>,
+          detail: <Link href="/case-studies/transalis-ai-visibility">Transalis AI visibility case study</Link>,
         },
       ],
     },

@@ -223,7 +223,7 @@ export function MethodologyV11({ c, home, audit }: { c: MethodologyV11Content; h
   const toku = card('client');
   const charts = c.proofCharts;
   /** Proof card ids (methodology-v3/data.tsx) to their chart keys in methodology-v11.json (keys must be [A-Za-z0-9_]). */
-  const CHART_OF = { 'own-domain': 'ownDomain', 'genie-teacher': 'genieTeacher', 'stealth-fintech': 'stealthFintech', trademomentum: 'trademomentum' } as const;
+  const CHART_OF = { 'own-domain': 'ownDomain', 'genie-teacher': 'genieTeacher', 'stealth-fintech': 'stealthFintech', transalis: 'transalis' } as const;
   // a render helper, not a component: a component declared inside this render would be re-created on every render
   const proofChart = (id: keyof typeof CHART_OF) => {
     const x = charts[CHART_OF[id]];
@@ -397,7 +397,7 @@ export function MethodologyV11({ c, home, audit }: { c: MethodologyV11Content; h
               <Link href={toku.href} className="v11-link mt-tap"><span>{toku.linkText}</span><ArrowRight /></Link>
               <div className="mt-proof-ui"><ChatWindow c={home.bento.chat} /></div>
             </div>
-            {(['genie-teacher', 'stealth-fintech', 'trademomentum'] as const).map((id) => {
+            {(['genie-teacher', 'stealth-fintech', 'transalis'] as const).map((id) => {
               const p = card(id);
               return (
                 <div key={id} className="cro-cell">
