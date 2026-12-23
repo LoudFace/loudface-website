@@ -1,10 +1,11 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { IP_PATTERN } from './client-ip';
+import { answerBlocks, escapeSlack, field, formatWhen, mailLink, SLACK_PICTURES } from './slack-notify';
 
 /**
  * Booked calls reach Meta only after a person approves them in Slack (2026-10-31, from Hayes Media's flow).
- * The Cal.com webhook prepares the Schedule event and puts it inside the card's ✅ button; the Slack
- * interactivity route sends it when someone clicks ✅. ❌ sends nothing. There is no store: the prepared event
+ * The Cal.com webhook prepares the Schedule event and puts it inside the card's Qualified button; the Slack
+ * interactivity route sends it when someone clicks it. Not qualified sends nothing. There is no store: the prepared event
  * travels in the button value, so a pending booking lives only in Slack.
  *
  * Switched on by META_SCHEDULE_MODE=approval. Until then the webhook keeps sending Schedule on every booking.
@@ -19,7 +20,7 @@ const SLACK_MAX_SKEW_SECONDS = 5 * 60;
 export const APPROVE_ACTION = 'meta_schedule_approve';
 export const REJECT_ACTION = 'meta_schedule_reject';
 
-/** The hashed Schedule event as it rides in the ✅ button. Short keys keep it far under Slack's 2,000 characters. */
+/** The hashed Schedule event as it rides in the Qualified button. Short keys keep it far under Slack's 2,000 characters. */
 export type PreparedSchedule = {
   id: string;
   t: number;
@@ -202,44 +203,34 @@ export type ApprovalCard = {
   answers?: Record<string, string>;
 };
 
-function when(startTime: string | undefined, timeZone: string | undefined): string {
-  const parsed = startTime ? Date.parse(startTime) : Number.NaN;
-  if (!Number.isFinite(parsed)) return startTime || '—';
-  const unix = Math.floor(parsed / 1000);
-  const fallback = new Date(parsed).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
-  return `<!date^${unix}^{date_short_pretty} at {time}|${fallback}>${timeZone ? `\n_their time: ${timeZone}_` : ''}`;
-}
-
+// No frame here, unlike every other card: the interactivity route swaps the buttons for the outcome, and it
+// finds them only at the top level of the message.
 export function approvalBlocks(card: ApprovalCard, prepared: PreparedSchedule): SlackBlock[] {
+  const who = card.name?.trim() || card.email?.trim() || 'this';
   const fields: SlackBlock[] = [
-    { type: 'mrkdwn', text: `*Name*\n${card.name?.trim() || '—'}` },
-    { type: 'mrkdwn', text: `*Email*\n${card.email ? `<mailto:${card.email}|${card.email}>` : '—'}` },
-    { type: 'mrkdwn', text: `*Phone*\n${card.phone?.trim() || '—'}` },
-    { type: 'mrkdwn', text: `*Call*\n${when(card.startTime, card.timeZone)}` },
+    field('Call', formatWhen(card.startTime, card.timeZone)),
+    field('Email', mailLink(card.email)),
+    ...(card.phone?.trim() ? [field('Phone', escapeSlack(card.phone.trim()))] : []),
   ];
-  const answers = Object.entries(card.answers ?? {})
-    // Name, email and phone already sit at the top; Cal.com also sends them as "Your Name" and "email_address".
-    // /apply's event type labels them "Your name", "Work email" and "Phone" (2026-10-31).
-    .filter(([label]) => !/^(your|work)?(name|email|emailaddress|attendeephonenumber|smsremindernumber|phone|guests|location|notes|rescheduledreason)$/i.test(label.replace(/[^a-z]/gi, '')))
-    .slice(0, 10)
-    .map(([label, value]) => ({ type: 'mrkdwn', text: `*${label}*\n${value.slice(0, 300)}` }));
+  const { short, long } = answerBlocks(card.answers, [card.name, card.email, card.phone]);
   const value = JSON.stringify(prepared);
   return [
-    { type: 'header', text: { type: 'plain_text', text: ':telephone_receiver: Booked call: send to Meta?', emoji: true } },
+    { type: 'header', text: { type: 'plain_text', text: `Was ${who} a qualified call?`.slice(0, 150), emoji: false } },
     { type: 'section', fields },
-    ...(answers.length ? [{ type: 'section', fields: answers }] : []),
+    ...(short.length ? [{ type: 'section', fields: short }] : []),
+    ...long,
     {
       type: 'context',
-      elements: [{ type: 'mrkdwn', text: 'After the call: ✅ tells Meta this was a qualified call (Schedule). ❌ sends nothing.' }],
+      elements: [{ type: 'mrkdwn', text: 'Answer after the call. Qualified tells Meta to find more people like this. Not qualified sends nothing.' }],
     },
     {
       type: 'actions',
       block_id: 'meta_schedule',
       elements: [
-        { type: 'button', style: 'primary', action_id: APPROVE_ACTION, text: { type: 'plain_text', text: '✅ Qualified', emoji: true }, value },
-        { type: 'button', style: 'danger', action_id: REJECT_ACTION, text: { type: 'plain_text', text: '❌ Not qualified', emoji: true }, value: prepared.id },
+        { type: 'button', style: 'primary', action_id: APPROVE_ACTION, text: { type: 'plain_text', text: 'Qualified' }, value },
+        { type: 'button', style: 'danger', action_id: REJECT_ACTION, text: { type: 'plain_text', text: 'Not qualified' }, value: prepared.id },
         ...(card.bookingUid
-          ? [{ type: 'button', action_id: 'open_booking', text: { type: 'plain_text', text: 'Open booking' }, url: `https://app.cal.com/booking/${card.bookingUid}` }]
+          ? [{ type: 'button', action_id: 'open_booking', text: { type: 'plain_text', text: 'Open the booking' }, url: `https://app.cal.com/booking/${encodeURIComponent(card.bookingUid)}` }]
           : []),
       ],
     },
@@ -261,8 +252,8 @@ export async function postApprovalCard(card: ApprovalCard, prepared: PreparedSch
       body: JSON.stringify({
         channel,
         username: 'Meta call approvals',
-        icon_emoji: ':telephone_receiver:',
-        text: `Booked call: ${card.name?.trim() || card.email || 'unknown'}. Qualified? ✅ sends it to Meta.`,
+        icon_url: `${SLACK_PICTURES}/from-leads.png`,
+        text: escapeSlack(`Was ${card.name?.trim() || card.email || 'this'} a qualified call? Answer after the call.`),
         blocks: approvalBlocks(card, prepared),
       }),
       signal: AbortSignal.timeout(5000),

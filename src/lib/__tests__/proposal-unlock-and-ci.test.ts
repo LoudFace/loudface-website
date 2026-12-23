@@ -30,11 +30,11 @@ describe('Private proposal & audit unlock telemetry and IP rate-limit key', () =
       country: 'gb',
     });
     const rawProposal = JSON.stringify(proposalBlocks);
-    assert.match(rawProposal, /Proposal unlocked/);
+    assert.match(rawProposal, /Acme Corp opened their proposal/);
     assert.match(rawProposal, /Acme Corp/);
     assert.match(rawProposal, /Jane Doe/);
     assert.match(rawProposal, /jane@acme\.com/);
-    assert.match(rawProposal, /GB/);
+    assert.match(rawProposal, /United Kingdom/);
     assert.match(rawProposal, new RegExp(`https://www\\.loudface\\.co/p/${VALID_TOKEN}`));
 
     const auditBlocks = buildDocumentUnlockBlocks({
@@ -44,7 +44,7 @@ describe('Private proposal & audit unlock telemetry and IP rate-limit key', () =
       country: 'de',
     });
     const rawAudit = JSON.stringify(auditBlocks);
-    assert.match(rawAudit, /Audit unlocked/);
+    assert.match(rawAudit, /Beta Inc opened their audit/);
     assert.match(rawAudit, new RegExp(`https://www\\.loudface\\.co/a/${VALID_TOKEN}`));
   });
 

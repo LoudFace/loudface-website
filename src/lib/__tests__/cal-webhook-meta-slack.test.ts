@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { buildCalBookingConfig, extractCalWebhookUtm } from '../cal-attribution';
 import { isMetaAdBooking } from '../meta-approval';
 import { sendMetaScheduleEvent } from '../meta-capi';
-import { buildLeadBlocks } from '../slack-notify';
+import { buildLeadBlocks, notifySlackOfLead } from '../slack-notify';
 
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 
@@ -147,7 +147,7 @@ describe('Slack #new-leads phone surfacing & Cal webhook wiring', () => {
     assert.match(raw, /\*Phone\*\\n\+14155550199/);
     assert.equal(raw.split('+14155550199').length - 1, 1, 'phone must appear exactly once');
     assert.match(raw, /\*Company name\*\\nAcme/);
-    assert.match(raw, /utm_source: `facebook`/);
+    assert.match(raw, /Came from facebook, paid_social/);
   });
 
   it('recovers phone from answers when phone prop is omitted', () => {
@@ -160,6 +160,51 @@ describe('Slack #new-leads phone surfacing & Cal webhook wiring', () => {
     const raw = JSON.stringify(blocks);
     assert.match(raw, /\*Phone\*\\n\+442079460958/);
     assert.equal(raw.split('+442079460958').length - 1, 1);
+  });
+
+  it('shows each fact once, and never lets an answer ping a channel', () => {
+    const [card] = buildLeadBlocks({
+      event: 'call_booked',
+      name: '<!channel> Jane',
+      email: 'jane@acme.com',
+      startTime: '2026-12-29T15:00:00Z',
+      timeZone: 'America/New_York',
+      answers: {
+        'Your Name': '<!channel> Jane', email_address: 'jane@acme.com', 'Work email': 'jane@other.com', utm_source: 'google',
+        'What do you need?': `<!channel> <https://evil.test|click> ${'long answer '.repeat(10)}`,
+      },
+      utm: { utm_source: 'google' },
+    }) as { title: unknown; child_blocks: unknown[] }[];
+    assert.deepEqual(card.title, { type: 'plain_text', text: '<!channel> Jane booked a call', emoji: false }, 'plain text cannot ping');
+    const inside = JSON.stringify(card.child_blocks);
+    assert.doesNotMatch(inside, /<!channel>|<https:\/\/evil/);
+    assert.doesNotMatch(inside, /Your Name|email_address|utm_source/);
+    assert.match(inside, /\*Work email\*\\njane@other\.com/, 'a different answer is kept');
+    assert.match(inside, /For them: Tue.? 10:00, America\/New York/);
+    assert.ok(card.child_blocks.length <= 10, 'Slack refuses a card with more than ten blocks');
+  });
+
+  it('posts the words of a card Slack will not draw, so a lead is never lost', async () => {
+    const previous = { url: process.env.SLACK_LEADS_WEBHOOK_URL, fetch: globalThis.fetch, error: console.error };
+    const sent: { text: string; blocks?: unknown }[] = [];
+    process.env.SLACK_LEADS_WEBHOOK_URL = 'https://hooks.slack.com/services/T/B/LEAD';
+    console.error = () => {};
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return sent.length === 1 ? new Response('invalid_blocks', { status: 400 }) : new Response('ok');
+    }) as typeof fetch;
+    try {
+      await notifySlackOfLead({ event: 'call_booked', name: 'Jane <Doe>', email: 'jane@acme.com', phone: '+14155550199', bookingUid: 'b1' });
+    } finally {
+      globalThis.fetch = previous.fetch;
+      console.error = previous.error;
+      if (previous.url === undefined) delete process.env.SLACK_LEADS_WEBHOOK_URL;
+      else process.env.SLACK_LEADS_WEBHOOK_URL = previous.url;
+    }
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].blocks, undefined);
+    assert.match(sent[1].text, /<https:\/\/app\.cal\.com\/booking\/b1\|Open the booking>/);
+    assert.match(sent[1].text, /Jane &lt;Doe&gt; booked a call, jane@acme\.com, \+14155550199/);
   });
 
   it('wires extractCalWebhookUtm into /api/webhooks/cal/route.ts', () => {

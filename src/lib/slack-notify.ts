@@ -23,17 +23,106 @@ export type LeadNotification = {
   utm?: Record<string, string | undefined>;
 };
 
-const HEADLINE: Record<string, string> = {
-  call_booked: ':tada: New call booked',
-  call_rescheduled: ':arrows_counterclockwise: Call rescheduled',
-  call_cancelled: ':x: Call cancelled',
+// ---- One look for every message (Arnel, 24 Dec 2026) ----
+// One framed card: a status picture, the news as the title, the facts, and a button. The spine's
+// jobs/slack_notify.py draws the same card for every other LoudFace message and hosts the pictures.
+export const SLACK_PICTURES = 'https://team.loudface.co/slack';
+
+/** What people type into our forms and booking pages: it must never ping a channel or make a link. */
+export function escapeSlack(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** `value` is Slack mark-up: escape anything a person typed. */
+export function field(label: string, value: string): SlackBlock {
+  return { type: 'mrkdwn', text: `*${escapeSlack(label)}*\n${value}`, verbatim: true };
+}
+
+const facts = (fields: SlackBlock[]): SlackBlock => ({ type: 'section', fields: fields.slice(0, 10) });
+const note = (text: string): SlackBlock => ({ type: 'context', elements: [{ type: 'mrkdwn', text, verbatim: true }] });
+
+export function mailLink(email: string | undefined): string {
+  const safe = escapeSlack(email?.trim() ?? '');
+  return safe ? `<mailto:${safe}|${safe}>` : 'Not given';
+}
+
+function siteLink(url: string): string {
+  const typed = escapeSlack(url.trim().slice(0, 200));
+  try {
+    const { protocol, hostname, href } = new URL(url.trim());
+    // Slack refuses a field over 2,000 characters.
+    if ((protocol !== 'https:' && protocol !== 'http:') || href.length > 1500) return typed;
+    return `<${escapeSlack(href).replace(/\|/g, '%7C')}|${hostname.replace(/^www\./, '')}>`;
+  } catch {
+    return typed;
+  }
+}
+
+function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()) ?? code.toUpperCase();
+  } catch {
+    return escapeSlack(code.toUpperCase());
+  }
+}
+
+/** Where the lead came from, in words: "Came from meta_ads, paid-social. Campaign: law_q4". */
+function cameFrom(utm: Record<string, string | undefined> | undefined): SlackBlock[] {
+  const get = (key: string) => utm?.[key]?.trim();
+  const from = [get('utm_source'), get('utm_medium')].filter(Boolean).join(', ');
+  const rest = [
+    ['Campaign', get('utm_campaign')],
+    // Our own pages put their address here when no ad set it.
+    [get('utm_content')?.startsWith('/') ? 'Page' : 'Content', get('utm_content')],
+    ['Term', get('utm_term')],
+  ].filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`);
+  const parts = [from && `Came from ${from}`, ...rest].filter(Boolean);
+  return parts.length ? [note(escapeSlack(parts.join('. ')).slice(0, 1500))] : [];
+}
+
+type Tone = 'booked' | 'changed' | 'stopped' | 'info' | 'search' | 'good' | 'seen';
+
+function card(title: string, subtitle: string, tone: Tone, body: SlackBlock[], button?: { label: string; url: string }): SlackBlock[] {
+  const plain = (text: string) => ({ type: 'plain_text', text: text.length > 150 ? `${text.slice(0, 149)}…` : text, emoji: false });
+  return [
+    {
+      type: 'container',
+      title: plain(title),
+      ...(subtitle ? { subtitle: plain(subtitle) } : {}),
+      icon: { type: 'image', image_url: `${SLACK_PICTURES}/tone-${tone}.png`, alt_text: tone },
+      child_blocks: [
+        ...body,
+        ...(button
+          ? [{
+              type: 'actions',
+              elements: [{ type: 'button', action_id: 'open_link', style: 'primary', text: { type: 'plain_text', text: button.label }, url: button.url }],
+            }]
+          : []),
+      ],
+    },
+  ];
+}
+
+// Cal.com sends the same event whoever moved or cancelled the call, so the title never says who did.
+const BOOKING_NEWS: Record<string, { title: (who: string) => string; tone: Tone }> = {
+  call_booked: { title: (who) => `${who} booked a call`, tone: 'booked' },
+  call_rescheduled: { title: (who) => `Call with ${who} moved`, tone: 'changed' },
+  call_cancelled: { title: (who) => `Call with ${who} cancelled`, tone: 'stopped' },
 };
+
+function bookingTitle(lead: LeadNotification): string {
+  const who = lead.name?.trim() || lead.email?.trim() || 'someone';
+  return (BOOKING_NEWS[lead.event]?.title ?? ((name: string) => `Booking with ${name} changed`))(who);
+}
+
+const bookingUrl = (uid: string): string => `https://app.cal.com/booking/${encodeURIComponent(uid)}`;
 
 // Booking answers duplicated by their own field in the card.
 // Ordered by preference: Cal.com's texted reminder field first, then plain phone fields.
 const PHONE_ANSWER_KEYS = ['smsremindernumber', 'attendeephonenumber', 'phone', 'phonenumber'] as const;
-const PHONE_ANSWER_SET = new Set<string>(PHONE_ANSWER_KEYS);
-const SKIP_ANSWERS = new Set(['name', 'email', 'title', 'notes', 'guests', 'location', 'rescheduledreason']);
+
+// Cal.com's own fields and tracking tags, which say nothing about the person.
+const SYSTEM_ANSWER = /^(utm.*|title|notes|guests|location|rescheduledreason)$/;
 
 function normalize(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -50,110 +139,104 @@ function resolveLeadPhone(lead: LeadNotification): string | undefined {
   return undefined;
 }
 
-function formatWhen(startTime: string | undefined, timeZone: string | undefined): string {
-  if (!startTime) return '—';
+export function formatWhen(startTime: string | undefined, timeZone: string | undefined): string {
+  if (!startTime) return 'Not given';
   const parsed = Date.parse(startTime);
-  if (!Number.isFinite(parsed)) return startTime;
-  // Slack renders <!date^…> in each reader's own timezone.
-  const unix = Math.floor(parsed / 1000);
+  if (!Number.isFinite(parsed)) return escapeSlack(startTime);
+  // Slack renders <!date^…> in each reader's own timezone; the lead's own time sits underneath.
   const fallback = new Date(parsed).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
-  const line = `<!date^${unix}^{date_short_pretty} at {time}|${fallback}>`;
-  return timeZone ? `${line}\n_their time: ${timeZone}_` : line;
+  const line = `<!date^${Math.floor(parsed / 1000)}^{date_short_pretty} at {time}|${fallback}>`;
+  if (!timeZone) return line;
+  try {
+    const theirs = new Date(parsed).toLocaleString('en-GB', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    return `${line}\nFor them: ${theirs}, ${escapeSlack(timeZone.replace(/_/g, ' '))}`;
+  } catch {
+    return `${line}\nTheir timezone: ${escapeSlack(timeZone)}`;
+  }
 }
 
-function field(label: string, value: string): SlackBlock {
-  return { type: 'mrkdwn', text: `*${label}*\n${value}` };
+/** What they answered, minus the values in `shown`, which the card already has. A long answer in half the width is hard to
+ *  read, so it gets a row of its own. */
+export function answerBlocks(answers: Record<string, string> | undefined, shown: (string | undefined)[]): { short: SlackBlock[]; long: SlackBlock[] } {
+  const short: SlackBlock[] = [];
+  const long: SlackBlock[] = [];
+  const seen = new Set(shown.map((value) => normalize(value ?? '')));
+  for (const [label, value] of Object.entries(answers ?? {})) {
+    const answer = value.trim().slice(0, 500);
+    if (!answer || SYSTEM_ANSWER.test(normalize(label)) || seen.has(normalize(answer))) continue;
+    const block = field(label.slice(0, 200), escapeSlack(answer));
+    if (answer.length > 60 && long.length < 5) long.push({ type: 'section', expand: true, text: block });
+    else short.push(block);
+  }
+  return { short: short.slice(0, 10), long };
 }
 
 export function buildLeadBlocks(lead: LeadNotification): SlackBlock[] {
-  const headline = HEADLINE[lead.event] ?? ':bell: Booking update';
-  const blocks: SlackBlock[] = [
-    { type: 'header', text: { type: 'plain_text', text: headline, emoji: true } },
-  ];
-
   const phone = resolveLeadPhone(lead);
-  const primary: SlackBlock[] = [
-    field('Name', lead.name?.trim() || '—'),
-    field('Email', lead.email ? `<mailto:${lead.email}|${lead.email}>` : '—'),
-    ...(phone ? [field('Phone', phone)] : []),
+  const about = [
     field('When', formatWhen(lead.startTime, lead.timeZone)),
-    field('Call type', lead.eventTitle?.trim() || '—'),
+    field('Email', mailLink(lead.email)),
+    ...(phone ? [field('Phone', escapeSlack(phone))] : []),
   ];
-  blocks.push({ type: 'section', fields: primary });
-
-  const extras: SlackBlock[] = [];
-  for (const [label, value] of Object.entries(lead.answers ?? {})) {
-    const norm = normalize(label);
-    if (SKIP_ANSWERS.has(norm) || PHONE_ANSWER_SET.has(norm)) continue;
-    const trimmed = value.trim().slice(0, 500);
-    if (!trimmed) continue;
-    extras.push(field(label, trimmed));
-    // Slack caps a section at 10 fields; two sections is plenty for a booking form.
-    if (extras.length === 10) break;
-  }
-  if (extras.length) blocks.push({ type: 'section', fields: extras });
-
-  const utmPairs = Object.entries(lead.utm ?? {}).filter(([, v]) => Boolean(v));
-  if (utmPairs.length) {
-    blocks.push({
-      type: 'context',
-      elements: [{ type: 'mrkdwn', text: utmPairs.map(([k, v]) => `${k}: \`${v}\``).join('  ·  ') }],
-    });
-  }
-
-  if (lead.bookingUid) {
-    blocks.push({
-      type: 'actions',
-      elements: [
-        {
-          type: 'button',
-          text: { type: 'plain_text', text: 'Open booking', emoji: true },
-          url: `https://app.cal.com/booking/${lead.bookingUid}`,
-        },
-      ],
-    });
-  }
-
-  return blocks;
+  const { short, long } = answerBlocks(lead.answers, [lead.name, lead.email, phone]);
+  about.push(...short);
+  return card(
+    bookingTitle(lead),
+    lead.eventTitle?.trim() ?? '',
+    BOOKING_NEWS[lead.event]?.tone ?? 'info',
+    [facts(about), ...(about.length > 10 ? [facts(about.slice(10))] : []), ...long, ...cameFrom(lead.utm)],
+    lead.bookingUid ? { label: 'Open the booking', url: bookingUrl(lead.bookingUid) } : undefined,
+  );
 }
 
-async function postSlackWebhook(
-  body: Record<string, unknown>,
-  logTag: string,
-): Promise<boolean> {
-  const url = process.env.SLACK_LEADS_WEBHOOK_URL;
-  if (!url) {
-    console.warn(`[${logTag}] SLACK_LEADS_WEBHOOK_URL not configured, skipping`);
-    return false;
-  }
+type SlackMessage = { text: string; blocks: SlackBlock[] };
 
-  try {
+/** Posts one card. A layout Slack will not draw must never cost us a lead, so its words are posted instead. */
+async function postCard(url: string, headers: Record<string, string>, message: SlackMessage & Record<string, unknown>, logTag: string): Promise<boolean> {
+  const send = async (body: Record<string, unknown>) => {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) {
-      console.error(`[${logTag}] Slack returned ${response.status}: ${await response.text()}`);
-      return false;
+    const answer = await response.text();
+    // A webhook answers "ok"; the API answers 200 with {"ok":false} when it refuses.
+    if (response.ok && (answer === 'ok' || /"ok"\s*:\s*true/.test(answer))) return null;
+    return `${response.status}: ${answer.slice(0, 500)}`;
+  };
+
+  try {
+    let refusal = await send(message);
+    if (refusal?.includes('invalid_blocks')) {
+      console.error(`[${logTag}] Slack refused the card's layout, posting its words: ${refusal}`);
+      refusal = await send({ ...message, blocks: undefined });
     }
-    return true;
+    if (refusal) console.error(`[${logTag}] Slack returned ${refusal}`);
+    return !refusal;
   } catch (error) {
     console.error(`[${logTag}] post failed`, error);
     return false;
   }
 }
 
-export async function notifySlackOfLead(lead: LeadNotification): Promise<void> {
-  const headline = HEADLINE[lead.event] ?? 'Booking update';
-  const body = {
-    // Shown in the notification preview and by clients that cannot render blocks.
-    text: `${headline}: ${lead.name?.trim() || lead.email || 'unknown lead'}`,
-    blocks: buildLeadBlocks(lead),
-  };
+async function postSlackWebhook(message: SlackMessage, logTag: string): Promise<boolean> {
+  const url = process.env.SLACK_LEADS_WEBHOOK_URL;
+  if (!url) {
+    console.warn(`[${logTag}] SLACK_LEADS_WEBHOOK_URL not configured, skipping`);
+    return false;
+  }
+  return postCard(url, {}, message, logTag);
+}
 
-  await postSlackWebhook(body, 'slack-notify');
+/** What the phone notification shows, and all that is posted if Slack refuses the card. */
+function words(...parts: (string | undefined)[]): string {
+  return escapeSlack(parts.map((part) => part?.trim()).filter(Boolean).join(', '));
+}
+
+export async function notifySlackOfLead(lead: LeadNotification): Promise<void> {
+  const text = `${words(bookingTitle(lead), lead.email, resolveLeadPhone(lead))}. ${formatWhen(lead.startTime, lead.timeZone)}${lead.bookingUid ? ` <${bookingUrl(lead.bookingUid)}|Open the booking>` : ''}`;
+  await postSlackWebhook({ text, blocks: buildLeadBlocks(lead) }, 'slack-notify');
 }
 
 export type AuditLeadNotification = {
@@ -165,38 +248,28 @@ export type AuditLeadNotification = {
   country?: string;
 };
 
-export function buildAuditLeadBlocks(lead: AuditLeadNotification): SlackBlock[] {
-  const fields: SlackBlock[] = [
-    field('Name', lead.contactName?.trim() || '—'),
-    field('Email', `<mailto:${lead.email}|${lead.email}>`),
-    field('Company', lead.companyName.trim() || '—'),
-    field('Website', lead.url.trim()),
-    ...(lead.country ? [field('Country', lead.country.toUpperCase())] : []),
-  ];
+const reportUrl = (lead: AuditLeadNotification): string => `https://www.loudface.co/audit/${lead.auditId}`;
 
-  return [
-    { type: 'header', text: { type: 'plain_text', text: ':mag: New AI visibility audit', emoji: true } },
-    { type: 'section', fields },
-    {
-      type: 'actions',
-      elements: [
-        {
-          type: 'button',
-          text: { type: 'plain_text', text: 'Open audit report', emoji: true },
-          url: `https://www.loudface.co/audit/${lead.auditId}`,
-        },
-      ],
-    },
-  ];
+export function buildAuditLeadBlocks(lead: AuditLeadNotification): SlackBlock[] {
+  return card(
+    `${lead.companyName.trim() || lead.email} ran an AI visibility audit`,
+    lead.contactName?.trim() ?? '',
+    'search',
+    [
+      facts([
+        field('Email', mailLink(lead.email)),
+        field('Website', siteLink(lead.url)),
+        ...(lead.country ? [field('Country', countryName(lead.country))] : []),
+      ]),
+    ],
+    { label: 'Open their report', url: reportUrl(lead) },
+  );
 }
 
 /** Fire-and-forget Slack lead card for /ai-audit submissions. Never throws. */
 export async function notifySlackOfAuditLead(lead: AuditLeadNotification): Promise<boolean> {
-  const body = {
-    text: `:mag: New AI visibility audit: ${lead.contactName?.trim() || lead.email} (${lead.companyName})`,
-    blocks: buildAuditLeadBlocks(lead),
-  };
-  return postSlackWebhook(body, 'slack-audit-lead');
+  const text = words(`${lead.companyName.trim() || lead.email} ran an AI visibility audit`, lead.contactName, lead.email, lead.url);
+  return postSlackWebhook({ text: `${text}. <${reportUrl(lead)}|Open their report>`, blocks: buildAuditLeadBlocks(lead) }, 'slack-audit-lead');
 }
 
 const APPLY_REVENUE_LABELS: Record<RevenueBandId, string> = {
@@ -219,33 +292,21 @@ export type ApplyLeadNotification = {
 };
 
 export function buildApplyLeadBlocks(lead: ApplyLeadNotification): SlackBlock[] {
-  const fields: SlackBlock[] = [
-    field('Name', lead.name.trim() || '—'),
-    field('Email', `<mailto:${lead.email}|${lead.email}>`),
-    field('Website', lead.website.trim()),
-    field('Monthly revenue', APPLY_REVENUE_LABELS[lead.revenue]),
-    field('Page', applyPath(lead.vertical)),
-    ...(lead.country ? [field('Country', lead.country.toUpperCase())] : []),
-  ];
-
-  const blocks: SlackBlock[] = [
-    { type: 'header', text: { type: 'plain_text', text: ':memo: Qualified /apply lead', emoji: true } },
-    { type: 'section', fields },
-  ];
-
-  const utmPairs = Object.entries(lead.utm ?? {}).filter(([, v]) => Boolean(v));
-  const contextParts: string[] = [
-    'Completed the qualification form — follow up if no Cal.com booking arrives.',
-  ];
-  if (utmPairs.length) {
-    contextParts.push(utmPairs.map(([k, v]) => `${k}: \`${v}\``).join('  ·  '));
-  }
-  blocks.push({
-    type: 'context',
-    elements: contextParts.map((text) => ({ type: 'mrkdwn', text })),
-  });
-
-  return blocks;
+  return card(
+    `${lead.name.trim() || lead.email} applied and qualifies`,
+    'No call booked yet. Follow up if no booking arrives.',
+    'good',
+    [
+      facts([
+        field('Email', mailLink(lead.email)),
+        field('Website', siteLink(lead.website)),
+        field('Monthly revenue', APPLY_REVENUE_LABELS[lead.revenue]),
+        field('Page', `<https://www.loudface.co${applyPath(lead.vertical)}|${applyPath(lead.vertical)}>`),
+        ...(lead.country ? [field('Country', countryName(lead.country))] : []),
+      ]),
+      ...cameFrom(lead.utm),
+    ],
+  );
 }
 
 /**
@@ -254,11 +315,8 @@ export function buildApplyLeadBlocks(lead: ApplyLeadNotification): SlackBlock[] 
  */
 export async function notifySlackOfApplyLead(lead: ApplyLeadNotification): Promise<boolean> {
   if (isInternalEmail(lead.email)) return false;
-  const body = {
-    text: `:memo: Qualified /apply lead: ${lead.name.trim() || lead.email} (${APPLY_REVENUE_LABELS[lead.revenue]} · ${lead.website.trim()})`,
-    blocks: buildApplyLeadBlocks(lead),
-  };
-  return postSlackWebhook(body, 'slack-apply-lead');
+  const text = words(`${lead.name.trim() || lead.email} applied and qualifies`, lead.email, APPLY_REVENUE_LABELS[lead.revenue], lead.website);
+  return postSlackWebhook({ text, blocks: buildApplyLeadBlocks(lead) }, 'slack-apply-lead');
 }
 
 export type DocumentUnlockNotification = {
@@ -271,8 +329,8 @@ export type DocumentUnlockNotification = {
 };
 
 const SURFACE_META: Record<DocumentSurface, { label: string; pathPrefix: string }> = {
-  proposal: { label: 'Proposal', pathPrefix: 'p' },
-  audit: { label: 'Audit', pathPrefix: 'a' },
+  proposal: { label: 'proposal', pathPrefix: 'p' },
+  audit: { label: 'audit', pathPrefix: 'a' },
 };
 
 /**
@@ -280,28 +338,24 @@ const SURFACE_META: Record<DocumentSurface, { label: string; pathPrefix: string 
  * Never includes pricing, discounts, or access codes.
  */
 export function buildDocumentUnlockBlocks(doc: DocumentUnlockNotification): SlackBlock[] {
-  const { label, pathPrefix } = SURFACE_META[doc.surface];
-  const fields: SlackBlock[] = [
-    field('Client', doc.clientName?.trim() || '—'),
-    field('Prepared for', doc.readerName?.trim() || '—'),
-    ...(doc.readerEmail ? [field('Email', `<mailto:${doc.readerEmail}|${doc.readerEmail}>`)] : []),
-    ...(doc.country ? [field('Country', doc.country.toUpperCase())] : []),
+  const { label } = SURFACE_META[doc.surface];
+  const about = [
+    ...(doc.readerName?.trim() ? [field('Prepared for', escapeSlack(doc.readerName.trim()))] : []),
+    ...(doc.readerEmail ? [field('Email', mailLink(doc.readerEmail))] : []),
+    ...(doc.country ? [field('Opened from', countryName(doc.country))] : []),
   ];
+  return card(unlockTitle(doc), '', 'seen', about.length ? [facts(about)] : [], {
+    label: `Open the ${label}`,
+    url: documentUrl(doc),
+  });
+}
 
-  return [
-    { type: 'header', text: { type: 'plain_text', text: `:unlock: ${label} unlocked`, emoji: true } },
-    { type: 'section', fields },
-    {
-      type: 'actions',
-      elements: [
-        {
-          type: 'button',
-          text: { type: 'plain_text', text: `Open ${label.toLowerCase()}`, emoji: true },
-          url: `https://www.loudface.co/${pathPrefix}/${doc.token}`,
-        },
-      ],
-    },
-  ];
+function documentUrl(doc: DocumentUnlockNotification): string {
+  return `https://www.loudface.co/${SURFACE_META[doc.surface].pathPrefix}/${doc.token}`;
+}
+
+function unlockTitle(doc: DocumentUnlockNotification): string {
+  return `${doc.clientName?.trim() || doc.readerName?.trim() || 'Someone'} opened their ${SURFACE_META[doc.surface].label}`;
 }
 
 /**
@@ -310,42 +364,19 @@ export function buildDocumentUnlockBlocks(doc: DocumentUnlockNotification): Slac
  * otherwise falls back to SLACK_LEADS_WEBHOOK_URL. Never throws.
  */
 export async function notifySlackOfDocumentUnlock(doc: DocumentUnlockNotification): Promise<boolean> {
-  const { label } = SURFACE_META[doc.surface];
-  const who = doc.clientName?.trim() || doc.readerName?.trim() || doc.token;
-  const text = `:unlock: ${label} unlocked: ${who}`;
-  const blocks = buildDocumentUnlockBlocks(doc);
+  const message = { text: `${words(unlockTitle(doc))}. <${documentUrl(doc)}|Open it>`, blocks: buildDocumentUnlockBlocks(doc) };
+  const alertChannel = process.env.SLACK_PROPOSAL_ALERT_CHANNEL;
+  if (!alertChannel) return postSlackWebhook(message, 'slack-document-unlock');
 
   const botToken = process.env.SLACK_BOT_TOKEN;
-  const alertChannel = process.env.SLACK_PROPOSAL_ALERT_CHANNEL;
-  if (alertChannel) {
-    if (!botToken) {
-      console.error('[slack-document-unlock] SLACK_PROPOSAL_ALERT_CHANNEL is set without SLACK_BOT_TOKEN; alert not sent');
-      return false;
-    }
-    try {
-      const response = await fetch('https://slack.com/api/chat.postMessage', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json; charset=utf-8', Authorization: `Bearer ${botToken}` },
-        body: JSON.stringify({ channel: alertChannel, text, blocks }),
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!response.ok) {
-        console.error(`[slack-document-unlock] Slack API returned ${response.status}: ${await response.text()}`);
-        return false;
-      }
-      const parsed: unknown = await response.json();
-      const ok = typeof parsed === 'object' && parsed !== null && 'ok' in parsed && parsed.ok === true;
-      if (!ok) {
-        const errCode = typeof parsed === 'object' && parsed !== null && 'error' in parsed ? String(parsed.error) : 'unknown';
-        console.error(`[slack-document-unlock] Slack API refused alert: ${errCode}`);
-        return false;
-      }
-      return true;
-    } catch (error) {
-      console.error('[slack-document-unlock] Slack API post failed', error);
-      return false;
-    }
+  if (!botToken) {
+    console.error('[slack-document-unlock] SLACK_PROPOSAL_ALERT_CHANNEL is set without SLACK_BOT_TOKEN; alert not sent');
+    return false;
   }
-
-  return postSlackWebhook({ text, blocks }, 'slack-document-unlock');
+  return postCard(
+    'https://slack.com/api/chat.postMessage',
+    { Authorization: `Bearer ${botToken}` },
+    { channel: alertChannel, icon_url: `${SLACK_PICTURES}/from-leads.png`, ...message },
+    'slack-document-unlock',
+  );
 }

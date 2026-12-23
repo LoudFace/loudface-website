@@ -138,8 +138,9 @@ test('notifySlackOfApplyLead alerts Slack with qualified applicant details, skip
   assert.match(raw, /https:\/\/yourcompany\.com/);
   assert.match(raw, /\$250K–\$500K\/mo/);
   assert.match(raw, /\/apply\/saas/);
-  assert.match(raw, /DE/);
-  assert.match(raw, /utm_source: `meta_ads`/);
+  assert.match(raw, /<https:\/\/yourcompany\.com\/\|yourcompany\.com>/);
+  assert.match(raw, /Germany/);
+  assert.match(raw, /Came from meta_ads, paid-social/);
 
   const prevWebhook = process.env.SLACK_LEADS_WEBHOOK_URL;
   const prevFetch = globalThis.fetch;
