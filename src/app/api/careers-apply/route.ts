@@ -15,13 +15,13 @@ import { CONTACT_EMAIL } from '@/lib/site-contact';
  * One Candidate per email. Someone who applies again updates their record
  * (new answers on top, old ones kept) instead of becoming a second row.
  *
- * DELIBERATELY UNLIKE /api/partner-apply, which returns success even when its
- * write fails. This endpoint does not: it retries once, and if the application
+ * Never reports success when the write fails: it retries once, and if the application
  * still is not stored it says so and points the applicant at CONTACT_EMAIL
  * with their answers still on screen. Telling a candidate "received" when
  * nothing was stored means they wait for a reply that can never come, and we
  * never learn they existed. The full submission is also logged under
- * [careers-apply] RECOVERY for replay from the Vercel logs.
+ * [careers-apply] RECOVERY for replay from the Vercel logs. The failure answer
+ * is a 500, never a 502 or 504: Cloudflare swaps those for its own page.
  *
  * The form's role, source and "how heard" values are still the Notion-era
  * labels (Hiring Openings lives in Notion); the maps below turn them into the
@@ -166,7 +166,7 @@ export async function POST(request: NextRequest) {
             success: false,
             message: 'We could not verify this opening. Please try again in a moment.',
           },
-          { status: 502 },
+          { status: 500 },
         );
       }
 
@@ -231,7 +231,7 @@ export async function POST(request: NextRequest) {
           message:
             `We couldn't save your application just now. That's on us, not you. Your answers are still on this page. Please copy them into an email to ${CONTACT_EMAIL}, and we'll pick it up from there.`,
         },
-        { status: 502 },
+        { status: 500 },
       );
     }
 

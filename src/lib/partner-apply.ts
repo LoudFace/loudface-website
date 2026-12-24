@@ -1,12 +1,16 @@
+import { createHash } from 'node:crypto';
+import { isInternalEmail } from './site-contact';
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const INDUSTRY_VALUES = new Set(['B2B SaaS', 'B2B Product', 'D2C']);
-const ACV_VALUES = new Set([
-  '$100 - $1K',
-  '$1K - $5K',
-  '$5K - $10K',
-  '$10K - $50K',
-  '$50K+',
-]);
+/** Form answer -> the CRM's option value (loudface-crm scripts/partner_application_schema.py). Change both together. */
+const INDUSTRY_OPTIONS: Record<string, string> = { 'B2B SaaS': 'B2B_SAAS', 'B2B Product': 'B2B_PRODUCT', D2C: 'D2C' };
+const ACV_OPTIONS: Record<string, string> = {
+  '$100 - $1K': 'USD_100_1K',
+  '$1K - $5K': 'USD_1K_5K',
+  '$5K - $10K': 'USD_5K_10K',
+  '$10K - $50K': 'USD_10K_50K',
+  '$50K+': 'USD_50K_PLUS',
+};
 const YES_NO_MAYBE = new Set(['Yes', 'No', 'Maybe']);
 const MAX_URL_LENGTH = 256;
 
@@ -26,10 +30,9 @@ export type ValidatedPartnerApplication =
   | { ok: false; message: string };
 
 /**
- * Normalize a user-typed URL for Notion `{ url }` properties.
- * Prepends `https://` to scheme-less URLs (e.g. `linkedin.com/in/yourname`)
- * so Notion never rejects bare domains with HTTP 400, and rejects non-HTTP(S)
- * schemes or malformed hosts.
+ * Normalize a user-typed URL. Prepends `https://` to scheme-less URLs (e.g.
+ * `linkedin.com/in/yourname`) so the CRM stores a working link, and rejects
+ * non-HTTP(S) schemes or malformed hosts.
  */
 export function normalizePartnerUrl(raw: string): string | null {
   const trimmed = raw.trim();
@@ -93,11 +96,11 @@ export function validatePartnerApplication(body: unknown): ValidatedPartnerAppli
   }
 
   const industryStrings = industry.filter((i): i is string => typeof i === 'string');
-  if (industryStrings.length === 0 || industryStrings.length !== industry.length || !industryStrings.every((i) => INDUSTRY_VALUES.has(i))) {
+  if (industryStrings.length === 0 || industryStrings.length !== industry.length || !industryStrings.every((i) => Object.hasOwn(INDUSTRY_OPTIONS, i))) {
     return { ok: false, message: 'Invalid industry selection.' };
   }
 
-  if (!ACV_VALUES.has(acv)) {
+  if (!Object.hasOwn(ACV_OPTIONS, acv)) {
     return { ok: false, message: 'Invalid ACV selection.' };
   }
 
@@ -123,33 +126,27 @@ export function validatePartnerApplication(body: unknown): ValidatedPartnerAppli
   };
 }
 
-export function buildPartnerNotionProperties(s: PartnerApplicationPayload): Record<string, unknown> {
-  const properties: Record<string, unknown> = {
-    'Full Name': {
-      title: [{ type: 'text', text: { content: s.fullName } }],
-    },
-    Email: { email: s.email },
-    'LinkedIn Profile': { url: s.linkedin },
-    Industry: {
-      multi_select: s.industry.map((name) => ({ name })),
-    },
-    'Avg ACV of Clients': { select: { name: s.acv } },
-    'Application Status': { select: { name: 'Pending Review' } },
+/** The same address always gives the same record id, so a retry or a second application updates one record. */
+function applicationId(email: string): string {
+  const hex = createHash('sha256').update(`partner-application:${email}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** The CRM's Partner application record. Skipped answers go as null, so a second application clears the old ones. */
+export function buildPartnerRecord(s: PartnerApplicationPayload, appliedAt: Date): Record<string, unknown> {
+  const link = (url: string, label: string) => ({ primaryLinkUrl: url, primaryLinkLabel: url && label });
+  return {
+    id: applicationId(s.email),
+    name: s.fullName,
+    // Our own tests, the weekly site check included, stay out of the list of people waiting for an answer.
+    status: isInternalEmail(s.email) ? 'TEST' : 'NEW',
+    appliedAt: appliedAt.toISOString(),
+    email: { primaryEmail: s.email },
+    linkedin: link(s.linkedin, 'LinkedIn'),
+    website: link(s.website, 'Website'),
+    industry: s.industry.map((answer) => INDUSTRY_OPTIONS[answer]),
+    clientValue: ACV_OPTIONS[s.acv],
+    socialPromo: s.socialPromo?.toUpperCase() ?? null,
+    webinar: s.webinar?.toUpperCase() ?? null,
   };
-
-  if (s.website) {
-    properties['Website / Portfolio'] = { url: s.website };
-  }
-  if (s.socialPromo) {
-    properties['Open to Social Media Promotion?'] = {
-      select: { name: s.socialPromo },
-    };
-  }
-  if (s.webinar) {
-    properties['Open to Speaking at Webinars?'] = {
-      select: { name: s.webinar },
-    };
-  }
-
-  return properties;
 }

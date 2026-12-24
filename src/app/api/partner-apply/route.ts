@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  buildPartnerNotionProperties,
+  buildPartnerRecord,
   validatePartnerApplication,
   type PartnerApplicationPayload,
 } from '@/lib/partner-apply';
@@ -9,34 +9,35 @@ import { CONTACT_EMAIL } from '@/lib/site-contact';
 /**
  * POST /api/partner-apply
  *
- * Writes applications to the Notion DB "LoudFace Partner Applications"
- * (database_id hardcoded below — it's a stable identifier, not a secret).
+ * Files applications as Partner applications in our CRM, the self-hosted Twenty
+ * at crm.loudface.co (repo LoudFace/loudface-crm).
  *
- * Env vars required:
- *   - NOTION_API_KEY (Bearer auth for the Notion integration)
+ * Env var required:
+ *   - CRM_TWENTY_API_KEY: the CRM's "website-forms" key. Its role may read,
+ *     create and update Partner applications and nothing else.
  *
- * Fails loudly with HTTP 502 (plus a structured RECOVERY log line) if
- * NOTION_API_KEY is missing or Notion rejects the write — mirrors
- * /api/careers-apply so applicants are never told "received" when their
- * submission was not stored.
+ * Fails loudly with HTTP 500 (plus a structured RECOVERY log line) if the key
+ * is missing or the CRM rejects the write, like /api/careers-apply, so
+ * applicants are never told "received" when their submission was not stored.
+ * Never 502 or 504: Cloudflare swaps those for its own page, and the applicant
+ * sees "Network error" instead of our message (20 lost tries, 20 Dec 2026).
  *
- * If you add a property to the Notion DB, add it in src/lib/partner-apply.ts
- * AND in PartnerApplicationForm.tsx — otherwise that property stays blank.
+ * A new form field needs a line in src/lib/partner-apply.ts and a field in
+ * loudface-crm scripts/partner_application_schema.py, or it is dropped.
  */
 
-const NOTION_API_VERSION = '2022-06-28';
-// Notion DB "LoudFace Partner Applications" — not a secret, fine to hardcode.
-const NOTION_DB_ID = 'c597d4c9-817a-458a-b5b0-92dc4c9db147';
-const NOTION_REQUEST_TIMEOUT_MS = 8000;
+// upsert: the record id comes from the email address, so a retry never files someone twice.
+const CRM_APPLICATIONS_URL = 'https://crm.loudface.co/rest/partnerApplications?upsert=true';
+const CRM_REQUEST_TIMEOUT_MS = 8000;
 const ERROR_BODY_LOG_CHARS = 500;
 
-class NotionRequestError extends Error {
+class CrmRequestError extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
   ) {
     super(message);
-    this.name = 'NotionRequestError';
+    this.name = 'CrmRequestError';
   }
 }
 
@@ -52,13 +53,13 @@ export async function POST(request: NextRequest) {
     }
 
     const { submission } = validated;
-    const notionApiKey = process.env.NOTION_API_KEY ?? '';
+    const crmApiKey = process.env.CRM_TWENTY_API_KEY ?? '';
 
     let stored = false;
-    if (notionApiKey) {
-      stored = await sendToNotionWithRetry(submission, notionApiKey);
+    if (crmApiKey) {
+      stored = await fileApplicationWithRetry(submission, crmApiKey);
     } else {
-      console.error('[partner-apply] NOTION_API_KEY not set — cannot store application.');
+      console.error('[partner-apply] CRM_TWENTY_API_KEY not set; cannot store application.');
     }
 
     if (!stored) {
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
           success: false,
           message: `We couldn't save your application just now. That's on us, not you. Your answers are still on this page — please try again or email ${CONTACT_EMAIL}.`,
         },
-        { status: 502 },
+        { status: 500 },
       );
     }
 
@@ -86,19 +87,20 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/* ─── Notion ────────────────────────────────────────────────────── */
+/* ─── CRM (Twenty) ──────────────────────────────────────────────── */
 
-async function sendToNotionWithRetry(
+async function fileApplicationWithRetry(
   s: PartnerApplicationPayload,
   apiKey: string,
 ): Promise<boolean> {
+  const record = buildPartnerRecord(s, new Date());
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      await sendToNotion(s, apiKey);
+      await fileApplication(record, apiKey);
       return true;
     } catch (err) {
-      const retryable = err instanceof NotionRequestError ? err.retryable : true;
-      console.error('[partner-apply] Notion write failed (attempt %d):', attempt, err);
+      const retryable = err instanceof CrmRequestError ? err.retryable : true;
+      console.error('[partner-apply] CRM write failed (attempt %d):', attempt, err);
       if (!retryable || attempt === 2) return false;
       await new Promise((resolve) => setTimeout(resolve, 400));
     }
@@ -106,25 +108,21 @@ async function sendToNotionWithRetry(
   return false;
 }
 
-async function sendToNotion(s: PartnerApplicationPayload, apiKey: string): Promise<void> {
-  const res = await fetch('https://api.notion.com/v1/pages', {
+async function fileApplication(record: Record<string, unknown>, apiKey: string): Promise<void> {
+  const res = await fetch(CRM_APPLICATIONS_URL, {
     method: 'POST',
-    signal: AbortSignal.timeout(NOTION_REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(CRM_REQUEST_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${apiKey}`,
-      'Notion-Version': NOTION_API_VERSION,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      parent: { database_id: NOTION_DB_ID },
-      properties: buildPartnerNotionProperties(s),
-    }),
+    body: JSON.stringify(record),
   });
 
   if (!res.ok) {
     const errBody = await res.text();
-    throw new NotionRequestError(
-      `Notion API ${res.status}: ${errBody.slice(0, ERROR_BODY_LOG_CHARS)}`,
+    throw new CrmRequestError(
+      `CRM ${res.status}: ${errBody.slice(0, ERROR_BODY_LOG_CHARS)}`,
       res.status === 429 || res.status >= 500,
     );
   }

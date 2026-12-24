@@ -11,20 +11,17 @@ const getServerHydrationSnapshot = () => false;
 /**
  * PartnerApplicationForm
  *
- * Fields are aligned 1:1 with the Notion "LoudFace Partner Applications" DB
- * (database_id c597d4c9-817a-458a-b5b0-92dc4c9db147). If you change a field
- * here, update the Notion property mapping in `/api/partner-apply/route.ts`
- * AND in the Notion DB schema — or submission will fail.
+ * Answers are stored as Partner applications in our CRM. If you change a field
+ * or an answer here, change `src/lib/partner-apply.ts` and loudface-crm
+ * `scripts/partner_application_schema.py` too, or submission will fail.
  *
  * PostHog events fired here:
  * - `partners_form_started`  — once, on first field focus
  * - `partner_application_submitted` — on successful POST
  */
 
-// Notion: Industry (multi_select). Order matches the DB option order.
 const INDUSTRIES = ['B2B Product', 'D2C'] as const;
 
-// Notion: Avg ACV of Clients (select)
 const ACV_BUCKETS = [
   '$100 - $1K',
   '$1K - $5K',
@@ -33,7 +30,6 @@ const ACV_BUCKETS = [
   '$50K+',
 ] as const;
 
-// Notion: Open to Social Media Promotion? / Open to Speaking at Webinars? (select)
 const YES_NO_MAYBE = ['Yes', 'No', 'Maybe'] as const;
 
 export function PartnerApplicationForm() {

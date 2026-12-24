@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
 import {
-  buildPartnerNotionProperties,
+  buildPartnerRecord,
   normalizePartnerUrl,
   validatePartnerApplication,
 } from '../partner-apply';
@@ -20,7 +20,7 @@ const VALID_BODY = {
 };
 
 describe('normalizePartnerUrl', () => {
-  it('prepends https:// to scheme-less URLs so Notion accepts them', () => {
+  it('prepends https:// to scheme-less URLs so the CRM stores a working link', () => {
     assert.equal(normalizePartnerUrl('linkedin.com/in/yourname'), 'https://linkedin.com/in/yourname');
     assert.equal(normalizePartnerUrl('www.agency.co/work'), 'https://www.agency.co/work');
     assert.equal(normalizePartnerUrl('https://linkedin.com/in/yourname'), 'https://linkedin.com/in/yourname');
@@ -34,17 +34,53 @@ describe('normalizePartnerUrl', () => {
   });
 });
 
-describe('validatePartnerApplication + Notion payload', () => {
-  it('normalizes scheme-less LinkedIn and website URLs before writing to Notion', () => {
+describe('validatePartnerApplication + CRM record', () => {
+  it('normalizes scheme-less LinkedIn and website URLs before writing to the CRM', () => {
     const result = validatePartnerApplication(VALID_BODY);
     assert.equal(result.ok, true);
     if (!result.ok) return;
     assert.equal(result.submission.linkedin, 'https://linkedin.com/in/janesmith');
     assert.equal(result.submission.website, 'https://agency.co/portfolio');
 
-    const props = buildPartnerNotionProperties(result.submission);
-    assert.deepEqual(props['LinkedIn Profile'], { url: 'https://linkedin.com/in/janesmith' });
-    assert.deepEqual(props['Website / Portfolio'], { url: 'https://agency.co/portfolio' });
+    const { id, ...record } = buildPartnerRecord(result.submission, new Date('2026-12-24T09:00:00Z'));
+    assert.match(String(id), /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.deepEqual(record, {
+      name: 'Jane Smith',
+      status: 'NEW',
+      appliedAt: '2026-12-24T09:00:00.000Z',
+      email: { primaryEmail: 'jane@agency.co' },
+      linkedin: { primaryLinkUrl: 'https://linkedin.com/in/janesmith', primaryLinkLabel: 'LinkedIn' },
+      website: { primaryLinkUrl: 'https://agency.co/portfolio', primaryLinkLabel: 'Website' },
+      industry: ['B2B_PRODUCT'],
+      clientValue: 'USD_10K_50K',
+      socialPromo: 'YES',
+      webinar: 'MAYBE',
+    });
+  });
+
+  const recordFor = (change: Record<string, unknown>) => {
+    const result = validatePartnerApplication({ ...VALID_BODY, ...change });
+    assert.ok(result.ok);
+    return buildPartnerRecord(result.submission, new Date());
+  };
+
+  it('gives one address one record, however it is typed', () => {
+    assert.equal(recordFor({ email: ' JANE@agency.co ' }).id, recordFor({ fullName: 'Someone Else' }).id);
+    assert.notEqual(recordFor({ email: 'john@agency.co' }).id, recordFor({}).id);
+  });
+
+  it('keeps our own tests out of the list of people waiting', () => {
+    assert.equal(recordFor({ email: 'arnel+sitecheck@loudface.co' }).status, 'TEST');
+  });
+
+  it('maps every answer the form offers, and clears skipped ones', () => {
+    for (const acv of ['$100 - $1K', '$1K - $5K', '$5K - $10K', '$10K - $50K', '$50K+']) {
+      assert.match(String(recordFor({ acv }).clientValue), /^USD_/);
+    }
+    const skipped = recordFor({ website: '', socialPromo: null, webinar: null });
+    assert.deepEqual(skipped.website, { primaryLinkUrl: '', primaryLinkLabel: '' });
+    assert.equal(skipped.socialPromo, null);
+    assert.equal(skipped.webinar, null);
   });
 
   it('rejects malformed LinkedIn URLs with a clear validation message', () => {
@@ -54,9 +90,9 @@ describe('validatePartnerApplication + Notion payload', () => {
 });
 
 describe('POST /api/partner-apply failure handling', () => {
-  it('returns HTTP 502 and logs RECOVERY when NOTION_API_KEY is missing', async () => {
-    const prevKey = process.env.NOTION_API_KEY;
-    delete process.env.NOTION_API_KEY;
+  it('returns HTTP 500 and logs RECOVERY when CRM_TWENTY_API_KEY is missing', async () => {
+    const prevKey = process.env.CRM_TWENTY_API_KEY;
+    delete process.env.CRM_TWENTY_API_KEY;
     const errors: unknown[][] = [];
     const origError = console.error;
     console.error = (...args: unknown[]) => {
@@ -69,7 +105,7 @@ describe('POST /api/partner-apply failure handling', () => {
         body: JSON.stringify(VALID_BODY),
       });
       const res = await POST(req);
-      assert.equal(res.status, 502);
+      assert.equal(res.status, 500);
       const json = (await res.json()) as { success: boolean; message: string };
       assert.equal(json.success, false);
       assert.ok(
@@ -78,13 +114,13 @@ describe('POST /api/partner-apply failure handling', () => {
       );
     } finally {
       console.error = origError;
-      if (prevKey !== undefined) process.env.NOTION_API_KEY = prevKey;
+      if (prevKey !== undefined) process.env.CRM_TWENTY_API_KEY = prevKey;
     }
   });
 
-  it('returns HTTP 502 (not fake 200) and logs RECOVERY when Notion rejects the write', async () => {
-    const prevKey = process.env.NOTION_API_KEY;
-    process.env.NOTION_API_KEY = 'test-notion-key';
+  it('returns HTTP 500 (not fake 200) and logs RECOVERY when the CRM rejects the write', async () => {
+    const prevKey = process.env.CRM_TWENTY_API_KEY;
+    process.env.CRM_TWENTY_API_KEY = 'test-crm-key';
     const origFetch = globalThis.fetch;
     const origError = console.error;
     const errors: unknown[][] = [];
@@ -105,19 +141,19 @@ describe('POST /api/partner-apply failure handling', () => {
         body: JSON.stringify(VALID_BODY),
       });
       const res = await POST(req);
-      assert.equal(res.status, 502);
-      assert.equal(sentBodies.length, 1, '4xx Notion error must not retry');
-      const sent = sentBodies[0] as { properties: Record<string, { url?: string }> };
-      assert.equal(sent.properties['LinkedIn Profile'].url, 'https://linkedin.com/in/janesmith');
+      assert.equal(res.status, 500);
+      assert.equal(sentBodies.length, 1, '4xx CRM error must not retry');
+      const sent = sentBodies[0] as { linkedin: { primaryLinkUrl: string } };
+      assert.equal(sent.linkedin.primaryLinkUrl, 'https://linkedin.com/in/janesmith');
       assert.ok(
         errors.some((args) => String(args[0]).includes('[partner-apply] RECOVERY')),
-        'expected structured RECOVERY log line on Notion failure',
+        'expected structured RECOVERY log line on CRM failure',
       );
     } finally {
       globalThis.fetch = origFetch;
       console.error = origError;
-      if (prevKey === undefined) delete process.env.NOTION_API_KEY;
-      else process.env.NOTION_API_KEY = prevKey;
+      if (prevKey === undefined) delete process.env.CRM_TWENTY_API_KEY;
+      else process.env.CRM_TWENTY_API_KEY = prevKey;
     }
   });
 });
