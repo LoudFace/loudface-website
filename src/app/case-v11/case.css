@@ -195,8 +195,20 @@
 /* sticky only beside the article: in one column the rail stuck under the header and the story scrolled beneath it
    (Arnel, 2026-09-27) */
 .cs-rail { display: flex; flex-direction: column; gap: 16px; align-self: start; }
-@media (min-width: 1024px) { .cs-rail { position: sticky; top: 96px; } }
-.cs-rail .sv-toc { position: static; width: 100%; }
+.cs-rail .sv-toc, .bp-rail .sv-toc { position: static; width: 100%; }
+/* Case studies and articles (.bp-rail, blog.css). The rail is never taller than the screen: the contents list gives
+   way and scrolls (RailFollow keeps the current link in view), so the call under it is always in reach. Until
+   24 Dec 2026 its button sat below the edge of a laptop screen for a whole article. */
+@media (min-width: 1024px) {
+  .cs-rail, .bp-rail { position: sticky; top: 96px; max-height: calc(100dvh - 120px); }
+  .cs-rail > *, .bp-rail > * { flex: none; }
+  /* a soft shadow at an edge that hides more links; the white covers over it scroll with the list */
+  .cs-rail .sv-toc, .bp-rail .sv-toc {
+    flex: 0 1 auto; min-height: 132px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #d9d6e6 transparent;
+    background: linear-gradient(#ffffff 40%, transparent) top / 100% 36px no-repeat local, linear-gradient(transparent, #ffffff 60%) bottom / 100% 36px no-repeat local,
+      linear-gradient(rgba(23, 18, 61, 0.09), transparent) top / 100% 12px no-repeat scroll, linear-gradient(transparent, rgba(23, 18, 61, 0.09)) bottom / 100% 12px no-repeat scroll, #ffffff;
+  }
+}
 .cs-cta { padding: 22px; border-radius: 20px; color: #ffffff; background: radial-gradient(ellipse 90% 90% at 90% 100%, #7068f0 0%, #4f46e5 45%, #3a33c7 100%); }
 .cs-cta .v11-av { box-shadow: 0 0 0 2px #4f46e5; }
 .cs-cta-h { font-family: var(--font-heading); font-weight: 500; font-size: 21px; letter-spacing: -0.02em; margin-top: 16px; }

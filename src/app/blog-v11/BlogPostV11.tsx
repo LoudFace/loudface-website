@@ -10,6 +10,7 @@ import { ArrowRight, LfMark, SectionHeadNode, personAvatar } from '../home-v11/u
 import { PostCard } from './PostCard';
 import { PostCover } from './PostCover';
 import { TocSpy } from './TocSpy';
+import { RailFollow } from '../research-v11/RailFollow';
 import type { BlogPostView } from './view';
 import { strip } from '@/lib/inline-edit/mark';
 import { cachedCmsImage, cachedCmsSrcSet } from '@/lib/image-utils';
@@ -85,6 +86,7 @@ export function BlogPostV11({ c, home, v, nextStep = false }: { c: BlogV11Conten
                   <TocSpy />
                 </nav>
               )}
+              <RailFollow />
               <div className="bp-ai">
                 {ai.map((l) => {
                   const icon = AI_PLATFORM_ICONS[l.name];

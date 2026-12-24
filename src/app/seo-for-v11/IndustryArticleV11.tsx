@@ -1,4 +1,5 @@
 import { TocSpy } from '../blog-v11/TocSpy';
+import { RailFollow } from '../research-v11/RailFollow';
 import type { ReactNode } from 'react';
 import type { HomeV11Content, IndustryV11Content } from '@/lib/content-utils';
 import { Closing } from '../home-v11/Closing';
@@ -86,6 +87,7 @@ export function IndustryArticleV11({ slug, a, c, home, data, related }: { slug: 
               {a.parts.map((p, i) => <a key={p.title} href={`#part-${i + 1}`}>{p.title}</a>)}
               <TocSpy />
             </nav>
+            <RailFollow />
           </aside>
           <div className="ia-body">
             {a.parts.map((p, i) => (
