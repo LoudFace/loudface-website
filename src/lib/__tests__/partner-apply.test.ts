@@ -183,4 +183,52 @@ describe('POST /api/partner-apply failure handling', () => {
       else process.env.CRM_TWENTY_API_KEY = prevKey;
     }
   });
+
+  it('tells #new-leads once an application is saved, never about our own tests, and survives a Slack outage', async () => {
+    const saved = { key: process.env.CRM_TWENTY_API_KEY, hook: process.env.SLACK_LEADS_WEBHOOK_URL };
+    process.env.CRM_TWENTY_API_KEY = 'test-crm-key';
+    process.env.SLACK_LEADS_WEBHOOK_URL = 'https://hooks.slack.com/services/T/B/PARTNER';
+    const origFetch = globalThis.fetch;
+    const origError = console.error;
+    console.error = () => {};
+    let cards: string[] = [];
+    let crmUp = true;
+    let slackUp = true;
+    globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      const body = String(init?.body);
+      if (String(url).startsWith('https://hooks.slack.com/')) {
+        cards.push(body);
+        if (!slackUp) throw new Error('Slack is down');
+        return new Response('ok');
+      }
+      if (!crmUp) return new Response('no', { status: 400 });
+      return Response.json({ data: { createPartnerApplication: { id: JSON.parse(body).id } } }, { status: 201 });
+    }) as typeof fetch;
+    const apply = async (change: Record<string, unknown> = {}) => {
+      cards = [];
+      const body = JSON.stringify({ ...VALID_BODY, ...change });
+      return (await POST(new NextRequest('https://www.loudface.co/api/partner-apply', { method: 'POST', body }))).status;
+    };
+    try {
+      assert.equal(await apply({ fullName: 'Jane <!channel> Smith' }), 200);
+      assert.equal(cards.length, 1);
+      assert.match(cards[0], /applied to the partner program/);
+      assert.match(cards[0], /jane@agency\.co/);
+      assert.doesNotMatch(JSON.parse(cards[0]).text, /<!channel>/);
+      assert.equal(await apply({ email: 'arnel+sitecheck@loudface.co' }), 200);
+      assert.equal(cards.length, 0);
+      slackUp = false;
+      assert.equal(await apply(), 200);
+      crmUp = false;
+      assert.equal(await apply(), 500);
+      assert.equal(cards.length, 0);
+    } finally {
+      globalThis.fetch = origFetch;
+      console.error = origError;
+      if (saved.key === undefined) delete process.env.CRM_TWENTY_API_KEY;
+      else process.env.CRM_TWENTY_API_KEY = saved.key;
+      if (saved.hook === undefined) delete process.env.SLACK_LEADS_WEBHOOK_URL;
+      else process.env.SLACK_LEADS_WEBHOOK_URL = saved.hook;
+    }
+  });
 });

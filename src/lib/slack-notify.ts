@@ -3,6 +3,7 @@
 // Meta would then be double-counted. Every failure is logged and swallowed.
 
 import { applyPath, type ApplyVertical, type RevenueBandId } from './apply-qualify';
+import type { PartnerApplicationPayload } from './partner-apply';
 import type { DocumentSurface } from './proposal-token';
 import { isInternalEmail } from './site-contact';
 
@@ -317,6 +318,32 @@ export async function notifySlackOfApplyLead(lead: ApplyLeadNotification): Promi
   if (isInternalEmail(lead.email)) return false;
   const text = words(`${lead.name.trim() || lead.email} applied and qualifies`, lead.email, APPLY_REVENUE_LABELS[lead.revenue], lead.website);
   return postSlackWebhook({ text, blocks: buildApplyLeadBlocks(lead) }, 'slack-apply-lead');
+}
+
+export function buildPartnerApplicationBlocks(application: PartnerApplicationPayload): SlackBlock[] {
+  return card(
+    `${application.fullName} applied to the partner program`,
+    'The page promises a reply within 48 hours.',
+    'info',
+    [
+      facts([
+        field('Email', mailLink(application.email)),
+        field('LinkedIn', siteLink(application.linkedin)),
+        ...(application.website ? [field('Website', siteLink(application.website))] : []),
+        field('Clients they serve', application.industry.join(', ')),
+        field('Average client contract', application.acv),
+        field('Would promote us', application.socialPromo ?? 'Not answered'),
+        field('Would speak at a webinar', application.webinar ?? 'Not answered'),
+      ]),
+    ],
+  );
+}
+
+/** Card for a partner application already saved in the CRM. Skips our own tests. Never throws. */
+export async function notifySlackOfPartnerApplication(application: PartnerApplicationPayload): Promise<boolean> {
+  if (isInternalEmail(application.email)) return false;
+  const text = words(`${application.fullName} applied to the partner program`, application.email, application.linkedin);
+  return postSlackWebhook({ text, blocks: buildPartnerApplicationBlocks(application) }, 'slack-partner-application');
 }
 
 export type DocumentUnlockNotification = {

@@ -5,12 +5,14 @@ import {
   type PartnerApplicationPayload,
 } from '@/lib/partner-apply';
 import { CONTACT_EMAIL } from '@/lib/site-contact';
+import { notifySlackOfPartnerApplication } from '@/lib/slack-notify';
 
 /**
  * POST /api/partner-apply
  *
  * Files applications as Partner applications in our CRM, the self-hosted Twenty
- * at crm.loudface.co (repo LoudFace/loudface-crm).
+ * at crm.loudface.co (repo LoudFace/loudface-crm), then posts a card to
+ * #new-leads. A Slack failure never fails the application.
  *
  * Env var required:
  *   - CRM_TWENTY_API_KEY: the CRM's "website-forms" key. Its role may read,
@@ -73,6 +75,8 @@ export async function POST(request: NextRequest) {
         { status: 500 },
       );
     }
+
+    await notifySlackOfPartnerApplication(submission);
 
     return NextResponse.json(
       { success: true, message: 'Application received.' },
