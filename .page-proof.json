@@ -1,5 +1,8 @@
 {
   "routes": {
+    "/preview-proof": {
+      "skip": "A design test page that answers 404 in every built version, live site included, so no visitor can open it."
+    },
     "/site-check/r/[id]": {
       "skip": "Shows one stranger's check read from the production Redis store, which a local build cannot reach. The same page component with the example report is shot at /dev-preview/home-v11-site-check-report, and the live report is checked after the push with a real check."
     }
