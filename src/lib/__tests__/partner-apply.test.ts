@@ -156,4 +156,31 @@ describe('POST /api/partner-apply failure handling', () => {
       else process.env.CRM_TWENTY_API_KEY = prevKey;
     }
   });
+
+  it('says received only when the CRM returns the saved record', async () => {
+    const prevKey = process.env.CRM_TWENTY_API_KEY;
+    process.env.CRM_TWENTY_API_KEY = 'test-crm-key';
+    const origFetch = globalThis.fetch;
+    const origError = console.error;
+    console.error = () => {};
+    const apply = async (answer: (record: { id: string }) => Response) => {
+      globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) =>
+        answer(JSON.parse(String(init?.body)))) as typeof fetch;
+      const req = new NextRequest('https://www.loudface.co/api/partner-apply', {
+        method: 'POST',
+        body: JSON.stringify(VALID_BODY),
+      });
+      return (await POST(req)).status;
+    };
+    try {
+      assert.equal(await apply(({ id }) => Response.json({ data: { createPartnerApplication: { id } } }, { status: 201 })), 200);
+      assert.equal(await apply(() => new Response('<html>Sign in</html>')), 500);
+      assert.equal(await apply(() => Response.json({})), 500);
+    } finally {
+      globalThis.fetch = origFetch;
+      console.error = origError;
+      if (prevKey === undefined) delete process.env.CRM_TWENTY_API_KEY;
+      else process.env.CRM_TWENTY_API_KEY = prevKey;
+    }
+  });
 });

@@ -126,4 +126,10 @@ async function fileApplication(record: Record<string, unknown>, apiKey: string):
       res.status === 429 || res.status >= 500,
     );
   }
+
+  // A sign-in page or an empty reply can also be a 200. Only the saved record proves it was stored.
+  const saved = (await res.json()) as { data?: { createPartnerApplication?: { id?: string } } };
+  if (saved.data?.createPartnerApplication?.id !== record.id) {
+    throw new CrmRequestError('CRM answered without the saved application', false);
+  }
 }
