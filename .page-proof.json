@@ -9,6 +9,16 @@
   },
   "map": [
     {
+      "files": "src/lib/slack-notify.ts",
+      "skip": "Server code that posts to Slack. No page draws anything from it."
+    },
+    {
+      "files": "src/lib/partner-apply.ts",
+      "pages": [
+        "/partners"
+      ]
+    },
+    {
       "files": "public/images/home-v11/site-check/*",
       "pages": [
         "/site-check",
